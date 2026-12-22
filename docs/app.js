@@ -172,8 +172,8 @@ function dialog(...kids) {
   return d;
 }
 function changeLog() {
-  const day = date => new Date(date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
-  dialog(el('h2', {}, t('changeLog')), el('dl.changes', {}, CHANGES.map(([date, list]) => el('div', {}, el('dt', {}, day(date)), el('dd', {}, el('ul', {}, list.map(text => el('li', {}, text))))))),
+  const day = date => new Date(date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
+  dialog(el('h2', {}, t('changeLog')), el('ol.changes', { tabIndex: 0, ariaLabel: t('changeLog') }, CHANGES.map(([date, title]) => el('li', {}, el('time', { dateTime: date }, day(date)), el('span', {}, title)))),
     close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
 }
 function editProfile() {

@@ -1,17 +1,12 @@
-// What players see under "Change log", newest first: [date, changes]. Small changes made close
-// together go into one entry, and the ones nobody would miss are left out.
+// What players see under "Change log", newest first: [date, short title]. Small changes made close
+// together share one entry, and the ones nobody would miss are left out.
 export const CHANGES = [
-  ['2026-12-23', [
-    'Turns can last 30 or 45 seconds, or any time you type in. The 3 minute choice is gone.',
-  ]],
-  ['2026-12-22', [
-    'Matches: best of 3, 5 or 7, with the points of every game added up.',
-    'The table is a grid. Put tiles anywhere, and different sets keep a space between them.',
-    'Shift-click, or press and hold, takes a whole chain of tiles.',
-    'Bots move one piece or set at a time, so you can follow them.',
-    'Sorting your rack puts complete sets first.',
-    'Plain tiles in red, blue, yellow and white, an orange draw button, and a bigger turn clock.',
-    'Fixed: tiles could vanish from your rack after you took them back.',
-    'First version, for 2 to 6 friends or bots.',
-  ]],
+  ['2026-12-23', '30 and 45 second turns, or your own time'],
+  ['2026-12-22', 'Matches: best of 3, 5 or 7'],
+  ['2026-12-22', 'Bots move one piece at a time'],
+  ['2026-12-22', 'Sorting puts complete sets first'],
+  ['2026-12-22', 'Fixed tiles vanishing from the rack'],
+  ['2026-12-22', 'Free placement on a grid, and grabbing whole chains'],
+  ['2026-12-22', 'New tile colors: red, blue, yellow and white'],
+  ['2026-12-22', 'First version'],
 ];
