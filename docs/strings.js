@@ -1,0 +1,68 @@
+// All text lives here, one block per language. English only until the design settles.
+export const STRINGS = {
+  en: {
+    sep: ', ', title: 'Ice Breaker', tagline: 'Lay runs and groups, rearrange the table, and empty your rack first.',
+    madeBy: 'Inspired by Rummikub, invented by Ephraim Hertzano.\nmade by {maker} with {claude}',
+    toLight: 'Switch to light mode', toDark: 'Switch to dark mode', allGames: 'All games', yourName: 'Your name', namePlaceholder: 'Name',
+    nameRule: 'English letters and numbers, up to {n}', randomName: 'Random name', changePicture: 'Change picture', removePicture: 'Remove picture',
+    createRoom: 'Create a room', roomCode: 'Room code', join: 'Join', joinRoom: 'Join room {code}', backTo: 'Back to room {code}', howTo: 'How to play',
+    rulesShort: 'Rules', settings: 'Settings', save: 'Save', cancel: 'Cancel', close: 'Close', profile: 'Your profile', editProfile: 'Edit your profile',
+    copyLink: 'Copy invite link', clickCopy: 'Click to copy link', copyCode: 'Copy room code', codeCopied: 'Room code copied', copied: 'Link copied',
+    qrLabel: 'QR code that opens the invite link for room {code}', random: 'Random', host: 'Host', offline: 'Offline', openSeat: 'Open seat',
+    removePlayer: 'Remove {name}', start: 'Start game', waitHost: 'Waiting for {name} to start the game.', debug: 'Debug mode', debugWhat: 'What debug mode does',
+    debugOn: 'Debug', getLog: 'Debug log', logIntro: 'Everything recorded in this room so far. It will be public once saved.', logSave: 'Save to GitHub',
+    logDownload: 'Download', logUpload: 'Open GitHub upload',
+    logLong: 'This log is too long to hand over directly. Download it, then drop the file on the GitHub upload page.', waiting: 'Waiting for {names} to rejoin',
+    waitTitle: 'Waiting for players to rejoin', waitText: 'Play resumes when everyone is back.', again: 'Play again', backToRoom: 'Back to room',
+    seeBoard: 'See the table', result: 'Result', waitAgain: 'Waiting for the host to start again.', endGame: 'End game', endSure: 'End this game for everyone?',
+    endText: 'Everyone goes back to the room, and this game is lost.', keepPlaying: 'Keep playing', notice_ended: '{name} ended the game',
+    notice_back: '{name} brought everyone back to the room', leave: 'Leave', stay: 'Stay', leaveSure: 'Leave this room?',
+    leaveText: 'You can come back from the home page for 10 minutes.', leaveLast: 'Nobody else is here, so you will need the room code to come back.',
+    connecting: 'Connecting to the room\u2026', reconnecting: 'Connection lost. Reconnecting\u2026', stepServer: 'Reach the game server', stepJoin: 'Join the room',
+    attempt: 'Attempt {n}', slow: 'This is taking longer than usual.',
+    whyServer: 'Your browser can\u2019t reach the game server. Check your connection, or try another network.',
+    whyRoom: 'The server answered, but the room didn\u2019t. Try reloading the page.', details: 'Connection details', connInfo: 'Connection info',
+    connIntro: 'What this browser saw while connecting. If someone is stuck, send this and their report.', copyReport: 'Copy report', sendReport: 'Send to GitHub',
+    reportCopied: 'Report copied', err_missing: 'There is no open room with that code. Check it with your host.',
+    err_playing: 'That room is in the middle of a game. Ask the host to return to the room, then join.', err_removed: 'The host removed you from the room.',
+    err_bad: 'Could not join. Reload and try again.', err_picture: 'That file could not be read as a picture. Try a JPG or PNG.',
+    err_code: 'Room codes have 5 letters or numbers.',
+    goesFirst: 'Who goes first', needPlayers: 'Invite a friend or add a bot to start.', err_full: 'That room already has 6 players.',
+    debugInfo: 'Records moves, connections, errors and each player\u2019s browser, without names or tiles. Nothing is sent until the host saves the log to GitHub, where it is public.',
+    reportNote: 'No names, tiles or network addresses are included. Sending needs a GitHub account, and the report will be public.',
+    clock: 'Time per turn', noClock: 'No limit', minutes: '{n} min',
+    addBot: 'Add a bot', botLevel: 'Bot difficulty', levelOf: '{n} of 5', custom: 'Custom', advanced: 'Advanced',
+    trait: {
+      reach: ['Rearranging', 'Sets a bot can take apart at once'],
+      patience: ['Patience', 'How long it looks for more moves'],
+      notice: ['Attention', 'Chance to notice each tile it holds'],
+      math: ['Arithmetic', 'Chance to spot its first 30 points'],
+      habit: ['Personality', 'How often habits beat good sense'],
+      pace: ['Speed', 'How quickly it moves'],
+    },
+    wholeTable: 'Whole table', percent: '{n}%',
+
+    color: { red: 'red', blue: 'blue', green: 'green', mono: 'plain' }, tile: '{color} {n}', joker: 'joker',
+    table: 'Table', rack: 'Your rack', newSet: 'New set', tilesLeft: '{n} tiles', notOpen: 'Still needs 30 points for a first move',
+    yourTurn: 'Your turn', turnOf: '{name}\u2019s turn', playOrDraw: 'Lay a tile, or draw', playOrPass: 'Lay a tile, or pass', openFirst: 'First move: {n} points of your own',
+    why: { sets: 'Some sets aren\u2019t finished', own: 'Your first move can only use your own tiles', points: '{n} of 30 points' }, ready: 'Looks good',
+    thinking: 'Thinking\u2026', laid: ['', '{name} laid 1 tile', '{name} laid {n} tiles'], opened: '{name} broke the ice', drew: '{name} drew a tile', passed: '{name} passed',
+    done: 'Done', draw: 'Draw', pass: 'Pass', undo: 'Undo', reset: 'Take everything back', byRun: 'Sort by color', byGroup: 'Sort by number', stays: 'Tiles from the table stay on the table',
+    youWin: 'You win', wins: '{name} wins', winEmpty: 'Rack empty', winLow: 'No moves left. Lowest rack wins with {n}.',
+    rules: [
+      ['Goal', 'Be the first to lay every tile on your rack.'],
+      ['Sets', 'A run is three or more tiles of one color in a row. A group is three or four tiles of one number in different colors.'],
+      ['Break the ice', 'Your first move must be worth at least 30 points, using only your own tiles. A tile is worth its number.'],
+      ['Your turn', 'After that, lay at least one tile per turn. You may take sets apart and rearrange the whole table, as long as every set is complete when you finish. If you can\u2019t or don\u2019t want to, draw a tile.'],
+      ['Moving tiles', 'Drag tiles, or tap them and then tap where they go.'],
+      ['Jokers', 'The snowflake stands for any tile. It can be moved once you have broken the ice, but it stays on the table.'],
+      ['Time', 'When time runs out, a finished move counts. Otherwise your tiles come back and you draw one.'],
+      ['Points', 'Everyone else loses what is left on their rack, 30 for a joker, and the winner gets the total. When the pile is empty and nobody can play, the lowest rack wins.'],
+    ],
+  },
+};
+export const t = (key, vars = {}) => {
+  const s = STRINGS.en[key] ?? key;
+  return typeof s === 'string' ? fill(s, vars) : s;
+};
+export const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);

@@ -1,0 +1,916 @@
+import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, moveTiles } from './game.js';
+import { TRAITS, PRESETS, levelOf } from './traits.js';
+import { connect, playersHere, trace, VERSION } from './net.js';
+import { t, fill } from './strings.js';
+import { randomName } from './names.js';
+import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
+import { cleanName, NAME_MAX, CLOCKS } from './room.js';
+import qrcode from './vendor/qrcode.js';
+
+const BUILD = document.querySelector('meta[name=build]')?.content || 'unknown'; // changes with every update
+const $app = document.getElementById('app');
+const store = {
+  get(k) { try { return localStorage.getItem('ice-breaker:' + k) ?? ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem('ice-breaker:' + k, v); } catch {} },
+};
+
+// el('button.btn', { onclick }, child, ...) builds DOM. Text is never parsed as HTML.
+function el(spec, props = {}, ...kids) {
+  const [tag, ...cls] = spec.split('.');
+  const e = document.createElement(tag || 'div');
+  if (cls.length) e.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null) continue;
+    if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+}
+
+const TOAST_MS = 2400;
+const toasts = []; // shown one after another, so none is lost
+function toast(text) {
+  if (toasts.includes(text) || toasts.length > 5) return;
+  toasts.push(text);
+  if (toasts.length === 1) nextToast();
+}
+function nextToast() {
+  const e = document.getElementById('toast');
+  if (!toasts.length) return;
+  e.textContent = toasts[0];
+  e.classList.add('show');
+  setTimeout(() => {
+    e.classList.remove('show');
+    setTimeout(() => { toasts.shift(); nextToast(); }, 500);
+  }, TOAST_MS);
+}
+
+// ---- Icons and marks -------------------------------------------------------
+const icon = path => {
+  const s = el('span.icon', { ariaHidden: 'true' });
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  return s;
+};
+const BOOK = '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.300c-.7.4-1 .9-1 1.700M12 17v.01"/>';
+const COPY = '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>';
+const SIGNAL = '<path d="M2.5 9a14 14 0 0 1 19 0M6 12.8a9 9 0 0 1 12 0M9.3 16.4a4.2 4.2 0 0 1 5.4 0M12 20v.01"/>';
+const CROSS = '<path d="M6 6l12 12M18 6L6 18"/>';
+const PEOPLE = '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/>';
+const HOUSE = '<path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20"/>';
+const DICE = '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v.01M15 9v.01M12 12v.01M9 15v.01M15 15v.01"/>';
+const GEAR = '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>';
+const STOP = '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx=".5"/>';
+const PEN = '<path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/>', CROWN = '<path d="M4 18h16M4.5 14.5 3 6.5l5 3.5 4-6 4 6 5-3.5-1.5 8z"/>';
+const EXIT = '<path d="M14 4H6v16h8M11 12h10M17.5 8.5 21 12l-3.5 3.5"/>', BUG = '<path d="M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM4 8l4 2M20 8l-4 2M3.5 13H8M16 13h4.5M4 19l4-2M20 19l-4-2"/>';
+// Words on wide screens, icons on phones.
+const tool = (path, label, onclick, cls = '') => el('button.link.tool' + cls, { onclick, title: label, ariaLabel: label }, icon(path), el('span.word', {}, label));
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>', MOON = '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.500z"/>';
+
+
+const UNDO = '<path d="M9 5 4 10l5 5M4.5 10H14a5.500 5.500 0 0 1 0 11h-3"/>', RESET = '<path d="M4 4v6h6M4.600 10A8.500 8.500 0 1 1 3.700 14"/>';
+const ROBOT = '<svg viewBox="0 0 24 24"><path d="M11 3h2v4h5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5z"/><path class="cut" d="M9 12v1.500M15 12v1.500M9.500 17h5"/></svg>';
+
+// ---- Tiles -----------------------------------------------------------------
+// Each color has its own shape too, so colors are never the only way to tell tiles apart.
+const SHAPES = {
+  red: '<circle cx="6" cy="6" r="4.200"/>', blue: '<path d="M6 .8 11.200 6 6 11.200.8 6z"/>',
+  green: '<path d="M6 1.200 11.300 10.500H.7z"/>', mono: '<rect x="1.800" y="1.800" width="8.400" height="8.400" rx="1"/>',
+};
+const FLAKE = '<svg viewBox="0 0 24 24"><path d="M12 2v20M3.300 7l17.400 10M20.700 7 3.300 17M12 6.500 9.500 4M12 6.500 14.500 4M12 17.500 9.500 20M12 17.500l2.500 2.500M7.200 9.200 3.800 10M7.200 9.200 6.400 5.800M16.800 14.800l3.400-.8M16.800 14.800l.8 3.400M16.800 9.200l.8-3.400M16.800 9.200l3.400.8M7.200 14.800l-.8 3.400M7.200 14.800 3.800 14"/></svg>';
+const tileName = id => (isJoker(id) ? t('joker') : t('tile', { color: t('color')[COLORS[col(id)]], n: num(id) }));
+function tileEl(id, tag = 'span') {
+  const e = el(tag + '.tile.' + (isJoker(id) ? 'joker' : COLORS[col(id)]), { ariaLabel: tileName(id) });
+  if (tag === 'button') e.type = 'button'; else e.setAttribute('role', 'img');
+  e.innerHTML = isJoker(id) ? FLAKE : `<b>${num(id)}</b><svg viewBox="0 0 12 12">${SHAPES[COLORS[col(id)]]}</svg>`;
+  e.tile = id;
+  return e;
+}
+
+function themeButton() {
+  const root = document.documentElement;
+  const b = el('button.link.iconbtn', { type: 'button', onclick: () => {
+    if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
+    store.set('theme', root.dataset.theme ?? 'dark');
+    paint();
+  } });
+  const paint = () => {
+    const light = root.dataset.theme === 'light';
+    b.replaceChildren(icon(light ? MOON : SUN));
+    b.title = b.ariaLabel = t(light ? 'toDark' : 'toLight');
+    document.querySelector('meta[name=theme-color]').content = light ? '#e9edf3' : '#36393f';
+  };
+  paint();
+  return b;
+}
+
+// ---- Profile ---------------------------------------------------------------
+const me = { name: cleanName(store.get('name')), avatar: store.get('avatar') };
+const HUES = ['#2f59d9', '#a8390f', '#0d7a58', '#7a3fa8', '#8a5a00', '#a32f68'];
+
+const BOT = 'bot'; // bots show a robot where people show a picture or a letter
+function paintAvatar(node, name, src, seed = 0) {
+  const sig = name + '|' + src;
+  node.classList.toggle('isbot', src === BOT);
+  if (node.sig === sig) return node;
+  node.sig = sig;
+  node.style.backgroundImage = src && src !== BOT ? `url("${src}")` : '';
+  node.style.backgroundColor = HUES[seed % HUES.length];
+  if (src === BOT) node.innerHTML = ROBOT;
+  else node.textContent = src ? '' : [...(name || '?')][0].toUpperCase();
+  return node;
+}
+
+async function shrinkPicture(file) { // center crop to 128 px so it is quick to share
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const s = Math.min(img.naturalWidth, img.naturalHeight), size = 128;
+    const c = el('canvas', { width: size, height: size }), x = c.getContext('2d');
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, size, size);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function profileFields(draft) {
+  const av = el('.avatar');
+  const clear = el('button.link.muted', { type: 'button', onclick: () => { draft.avatar = ''; paint(); } }, t('removePicture'));
+  const paint = () => { paintAvatar(av, draft.name, draft.avatar); clear.hidden = !draft.avatar; };
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    if (!file.files[0]) return;
+    try { draft.avatar = await shrinkPicture(file.files[0]); paint(); draft.changed?.(); } catch { toast(t('err_picture')); }
+    file.value = '';
+  } });
+  const name = el('input.field', { value: draft.name, placeholder: t('namePlaceholder'), autocomplete: 'nickname', oninput: e => !e.isComposing && tidy(), oncompositionend: () => tidy() });
+  name.setAttribute('aria-describedby', 'name-rule');
+  const tidy = () => {
+    const ok = cleanName(name.value);
+    rule.classList.toggle('hit', ok !== name.value);
+    if (ok !== name.value) name.value = ok;
+    draft.name = ok;
+    paint();
+    draft.changed?.();
+  };
+  const rule = el('small', { id: 'name-rule' }, t('nameRule', { n: NAME_MAX }));
+  paint();
+  return el('div', {}, el('.me', {},
+    el('button.pic', { type: 'button', ariaLabel: t('changePicture'), title: t('changePicture'), onclick: () => file.click() }, av),
+    el('label', {}, t('yourName'), el('span.namebox', {}, name,
+      el('button.reroll', { type: 'button', title: t('randomName'), ariaLabel: t('randomName'), onclick: () => { name.value = randomName(); tidy(); } }, icon(DICE))), rule), file), clear);
+}
+const saveMe = d => { me.name = d.name.trim(); me.avatar = d.avatar; for (const s of ['', mySlot]) { store.set('name' + s, me.name); store.set('avatar' + s, me.avatar); } };
+const profile = () => ({ name: me.name, avatar: me.avatar });
+
+function dialog(...kids) {
+  const d = el('dialog', { onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close(); } }, el('div', {}, kids.map(k => typeof k === 'function' ? k(() => d.close()) : k)));
+  d.tabIndex = -1;
+  document.body.append(d);
+  d.showModal();
+  d.focus({ preventScroll: true }); // otherwise the browser jumps to the first button, often at the bottom
+  d.scrollTop = 0;
+  return d;
+}
+function editProfile() {
+  const draft = { ...me };
+  dialog(el('h2', {}, t('profile')), profileFields(draft), close => el('.row', {},
+    el('button.btn.primary', { onclick: () => { saveMe(draft); net?.send({ t: 'profile', ...profile() }); close(); } }, t('save')),
+    el('button.btn', { onclick: close }, t('cancel'))));
+}
+function credit() {
+  const [before, rest] = t('madeBy', { maker: '\u0000', claude: '\u0001' }).split('\u0000'), [mid, end] = rest.split('\u0001');
+  return el('p.credit', {}, before, el('strong', {}, 'Nvertd'), mid, el('a', { href: 'https://claude.ai', target: '_blank', rel: 'noopener' }, 'Claude'), end);
+}
+function howTo() {
+  dialog(el('h2', {}, t('howTo')), el('dl', {}, t('rules').map(([a, b]) => el('div', {}, el('dt', {}, a), el('dd', {}, b)))), credit(),
+    close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
+}
+
+// ---- Identity: survives reloads, but separate tabs are separate players -----
+let mySlot = 'x';
+async function myKey() {
+  const make = slot => {
+    let k = store.get('key' + slot);
+    if (!k) store.set('key' + slot, k = crypto.randomUUID());
+    return k;
+  };
+  const claim = slot => { mySlot = slot; return make(slot); };
+  if (!navigator.locks) return claim(0);
+  let hint = '';
+  try { hint = sessionStorage.getItem('ice-breaker:slot'); } catch {}
+  for (const slot of [...new Set([hint || 0, 0, 1, 2, 3, 4, 5, 6, 7].map(Number))]) {
+    const got = await new Promise(done => {
+      navigator.locks.request('ice-breaker-slot-' + slot, { ifAvailable: true }, lock => {
+        done(!!lock);
+        if (lock) return new Promise(() => {}); // held until this tab closes
+      });
+    });
+    if (got) { try { sessionStorage.setItem('ice-breaker:slot', slot); } catch {} return claim(slot); }
+  }
+  return crypto.randomUUID();
+}
+const keyReady = myKey();
+
+// ---- Session ---------------------------------------------------------------
+let net, state, avatars = {}, code = '', table;
+const codeFromLink = () => (location.hash.slice(1).toUpperCase().match(/^[A-Z0-9]{5}$/) ?? [''])[0];
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+
+async function enter(room, create, debug) {
+  if (!me.name) saveMe({ ...me, name: randomName() });
+  code = room;
+  Object.assign(trace, { lines: [], stage: 0, tries: 0, began: Date.now(), onChange: null });
+  connecting();
+  const key = await keyReady;
+  if (code !== room) return;
+  net?.close();
+  net = connect({ code, key, create, debug, profile, onMessage, onStatus: s => { if (s === 'lost' && state) toast(t('reconnecting')); } });
+}
+// ---- Connection status and report ------------------------------------------
+const inApp = () => (navigator.userAgent.match(/\b(Line|FBAN|FBAV|Instagram|MicroMessenger|Discord|Telegram)\b/i) ?? [])[1] ?? (/; wv\)/.test(navigator.userAgent) ? 'app webview' : 'none');
+const reportText = () => [
+  `Ice Breaker connection report`,
+  `version ${VERSION}, build ${BUILD}, ${new Date().toISOString()}`,
+  `room ${code}, ${state ? 'joined' : 'not joined, reached step ' + trace.stage + ' of 2'}, attempts ${trace.tries}`,
+  `online ${navigator.onLine}, network ${navigator.connection?.type ?? navigator.connection?.effectiveType ?? 'unknown'}, in-app browser ${inApp()}`,
+  navigator.userAgent, '', ...trace.lines].join('\n');
+async function copyReport() {
+  try { await navigator.clipboard.writeText(reportText()); toast(t('reportCopied')); } catch { prompt(t('copyReport'), reportText()); }
+}
+// Opens a new GitHub issue with the report filled in. The link is built when it is
+// pressed, so it always holds the latest lines.
+function issueUrl() {
+  const role = !state ? 'joining' : state.you === state.host ? 'host' : 'player';
+  const title = `Connection report: ${role}, room ${code}${state ? '' : `, stuck after step ${trace.stage} of 2`}`;
+  const all = reportText().split('\n'), head = all.slice(0, 6);
+  let log = all.slice(6);
+  const build = () => `https://github.com/${REPORT_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent('```\n' + [...head, ...log].join('\n') + '\n```\n')}`;
+  while (build().length > 7500 && log.length > 1) log = ['(older lines left out)', ...log.slice(log[0].startsWith('(older') ? 2 : 1)]; // GitHub refuses longer addresses
+  return build();
+}
+const sendButton = cls => {
+  const a = el('a.btn' + cls, { href: '#', target: '_blank', rel: 'noopener' }, t('sendReport'));
+  const fresh = () => { a.href = issueUrl(); };
+  a.addEventListener('click', fresh);
+  a.addEventListener('auxclick', fresh);
+  return a;
+};
+function connInfo() {
+  dialog(el('h2', {}, t('connInfo')), el('p', {}, t('connIntro')), el('pre.log', { tabIndex: 0 }, reportText()), el('p.muted', {}, t('reportNote')),
+    close => el('.row', {}, sendButton('.primary'), el('button.btn', { onclick: copyReport }, t('copyReport')), el('button.btn', { onclick: close }, t('close'))));
+}
+function connecting() {
+  const began = Date.now(), steps = ['stepServer', 'stepJoin'].map(k => el('li', {}, t(k)));
+  const why = el('p.why', { role: 'status' }), tries = el('p.muted'), log = el('pre.log', { tabIndex: 0 });
+  const more = el('details', {}, el('summary', {}, t('details')), log);
+  const copy = el('button.btn', { onclick: copyReport }, t('copyReport')), send = sendButton('.primary'), privacy = el('small.muted', {}, t('reportNote'));
+  screen(el('.home', {}, el('div.homebox', {}, el('h2', {}, t('connecting')), el('ol.steps', {}, steps), why, tries, more,
+    el('.row', {}, send, copy, el('button.btn', { onclick: () => quit() }, t('cancel'))), privacy, el('small.muted', {}, `v${VERSION} \u00b7 ${BUILD}`))));
+  let best = 0; // the furthest any attempt got says most about the cause
+  const paint = () => {
+    if (!log.isConnected) { clearInterval(tick); trace.onChange = null; return; }
+    best = Math.max(best, trace.stage);
+    steps.forEach((s, i) => { s.className = i < trace.stage ? 'done' : i === trace.stage ? 'now' : ''; });
+    const slow = Date.now() - began > 8000 || trace.tries > 1;
+    for (const e of [why, tries, more, copy, send, privacy]) e.hidden = !slow;
+    if (!slow) return;
+    why.textContent = t('slow') + ' ' + t(best ? 'whyRoom' : 'whyServer');
+    tries.textContent = t('attempt', { n: Math.max(1, trace.tries) });
+    if (log.textContent !== trace.lines.join('\n')) log.textContent = trace.lines.join('\n');
+  };
+  const tick = setInterval(paint, 1000);
+  trace.onChange = () => queueMicrotask(paint);
+  paint();
+}
+function onMessage(msg) {
+  if (msg.t === 'error') {
+    if (msg.code === 'taken') return enter(newCode(), true, wantDebug);
+    if (['missing', 'removed'].includes(msg.code) && store.get('last' + mySlot) === code) store.set('last' + mySlot, '');
+    return quit(t('err_' + msg.code));
+  }
+  if (msg.t === 'notice') return toast(t('notice_' + msg.code, { name: msg.name }));
+  if (msg.t === 'log') return showLog(msg.lines);
+  if (msg.t === 'avatars') avatars = msg.avatars;
+  if (msg.t === 'state') {
+    if (!state) { history.replaceState(null, '', '#' + code); store.set('room' + mySlot, code); store.set('last' + mySlot, code); if (msg.debug) net.send({ t: 'note', text: device() }); }
+    catchUp(msg);
+    state = msg;
+    store.set('lastAt' + mySlot, Date.now());
+  }
+  if (state) render();
+}
+// The way back to a room lasts this long after leaving it.
+const BACK_MS = 10 * 60 * 1000;
+addEventListener('pagehide', () => { if (state) store.set('lastAt' + mySlot, Date.now()); });
+const alone = () => !state.players.some(p => p.online && !p.bot && p.id !== state.you);
+function quit(error) {
+  if (state) {
+    store.set('lastAt' + mySlot, Date.now());
+    if (alone()) store.set('last' + mySlot, ''); // nobody is left to go back to
+  }
+  net?.close();
+  table?.stop();
+  net = state = table = null;
+  avatars = {};
+  code = '';
+  store.set('room' + mySlot, '');
+  history.replaceState(null, '', location.pathname + location.search);
+  home(error);
+}
+// Everything about this game in one place. Ending and leaving still ask first.
+// It closes by itself when the border has drained.
+const SETTINGS_MS = 2500;
+function settings() {
+  const option = (path, label, run) => close => el('button.btn.option', { type: 'button', onclick: () => { close(); run(); } }, icon(path), label);
+  const d = dialog(el('h2', {}, t('settings')), close => el('.options', {},
+    option(SIGNAL, t('connInfo'), connInfo)(close),
+    state.you === state.host && state.game && state.game.phase !== 'over' && option(STOP, t('endGame'), endGame)(close),
+    option(EXIT, t('leave'), leave)(close)),
+    close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
+  d.classList.add('settings');
+  const ring = el('span.countdown', { ariaHidden: 'true' });
+  ring.innerHTML = '<svg><rect pathLength="1"/></svg>';
+  ring.style.setProperty('--ms', SETTINGS_MS + 'ms');
+  d.append(ring);
+  const timer = setTimeout(() => d.close(), SETTINGS_MS);
+  d.addEventListener('close', () => clearTimeout(timer));
+}
+function endGame() {
+  dialog(el('h2', {}, t('endSure')), el('p', {}, t('endText')), close => el('.row', {},
+    el('button.btn.primary.first', { onclick: close }, t('keepPlaying')), el('button.btn.danger', { onclick: () => { close(); net?.send({ t: 'lobby' }); } }, t('endGame'))))
+    .querySelector('.first').focus({ preventScroll: true }); // Enter keeps playing
+}
+function leave() {
+  dialog(el('h2', {}, t('leaveSure')), el('p', {}, t(alone() ? 'leaveLast' : 'leaveText')), close => el('.row', {},
+    el('button.btn.primary.first', { onclick: close }, t('stay')), el('button.btn.danger', { onclick: () => { close(); quit(); } }, t('leave'))))
+    .querySelector('.first').focus({ preventScroll: true }); // Enter stays
+}
+async function copyCode() {
+  try { await navigator.clipboard.writeText(code); toast(t('codeCopied')); } catch { prompt(t('copyCode'), code); }
+}
+async function copyLink() {
+  try { await navigator.clipboard.writeText(location.href); toast(t('copied')); } catch { prompt(t('copyLink'), location.href); }
+}
+
+// ---- Debug mode ------------------------------------------------------------
+let wantDebug = false;
+const device = () => `device ${innerWidth}x${innerHeight} ${navigator.userAgent}`;
+const report = text => { if (state?.debug) net?.send({ t: 'note', text: 'error ' + text }); };
+addEventListener('error', e => report(`${e.message} ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+addEventListener('unhandledrejection', e => report(String(e.reason)));
+
+function debugSetting() {
+  const info = el('p.info', { id: 'debug-info', hidden: true }, t('debugInfo'));
+  const more = el('button.infobtn', { type: 'button', title: t('debugWhat'), ariaLabel: t('debugWhat'), ariaExpanded: 'false', onclick: () => {
+    info.hidden = !info.hidden;
+    more.ariaExpanded = String(!info.hidden);
+  } }, 'i');
+  more.setAttribute('aria-controls', 'debug-info');
+  const box = el('input', { type: 'checkbox', checked: wantDebug, onchange: () => { wantDebug = box.checked; } });
+  box.setAttribute('role', 'switch');
+  return el('.setting', {}, el('.settingrow', {}, el('label', {}, box, el('span', {}, t('debug'))), more), info);
+}
+function showLog(lines) {
+  const file = `${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}-${code}.txt`;
+  const text = [`Ice Breaker debug log`, `room ${code}, saved ${new Date().toISOString()}`, '', ...lines, '', 'connections', ...trace.lines, ''].join('\n');
+  const base = `https://github.com/${REPORT_REPO}`;
+  const direct = `${base}/new/${LOG_BRANCH}?filename=${encodeURIComponent('logs/' + file)}&value=${encodeURIComponent(text)}`;
+  const fits = direct.length < 7500; // GitHub refuses longer addresses
+  const link = (cls, href, label, more) => { const a = el('a.btn' + cls, { href, target: '_blank', rel: 'noopener', ...more }, label); return a; };
+  dialog(el('h2', {}, t('getLog')), el('p', {}, t('logIntro')), el('pre.log', { tabIndex: 0 }, text), !fits && el('p', {}, t('logLong')),
+    close => el('.row', {},
+      link('.primary', fits ? direct : `${base}/upload/${LOG_BRANCH}/logs`, t(fits ? 'logSave' : 'logUpload')),
+      link('', URL.createObjectURL(new Blob([text], { type: 'text/plain' })), t('logDownload'), { download: file, target: '' }),
+      el('button.btn', { onclick: close }, t('close'))));
+}
+const debugTools = () => !state.debug ? null : state.you === state.host
+  ? tool(BUG, t('getLog'), () => net.send({ t: 'log' }), '.debugtag')
+  : el('span.debugtag', { title: t('debugInfo') }, t('debugOn'));
+
+// White on the dark theme, black on the light one, with a quiet border around it.
+function qr() {
+  const q = qrcode(0, 'M');
+  q.addData(location.href);
+  q.make();
+  const n = q.getModuleCount();
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
+  const box = el('.qr', { role: 'img', ariaLabel: t('qrLabel', { code }) });
+  box.innerHTML = `<svg viewBox="0 0 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><path d="${d}"/></svg>`;
+  return box;
+}
+
+const screen = node => { table?.stop(); table = null; document.querySelector('dialog.settings')?.close(); $app.replaceChildren(node); };
+
+// ---- Home ------------------------------------------------------------------
+// Takes the button away once its time is up or everyone has left the room.
+function watchBack(button, room, until, gone) {
+  let empty = 0;
+  const check = async () => {
+    if (!button.isConnected) return;
+    const here = Date.now() < until && !document.hidden ? await playersHere(room) : null; // null: could not tell
+    if (!button.isConnected) return;
+    empty = here === 0 ? empty + 1 : 0;
+    // Asked twice, because players who only lost their connection are back within seconds.
+    if (Date.now() >= until || empty > 1) {
+      if (store.get('last' + mySlot) === room) store.set('last' + mySlot, '');
+      button.remove();
+      return gone();
+    }
+    setTimeout(check, Math.min(empty ? 3000 : 5000, Math.max(0, until - Date.now())));
+  };
+  check();
+}
+function home(error) {
+  const invited = codeFromLink(), until = Number(store.get('lastAt' + mySlot)) + BACK_MS;
+  if (Date.now() >= until) store.set('last' + mySlot, '');
+  const last = store.get('last' + mySlot);
+  const back = last && !invited && el('button.btn.primary', { onclick: () => enter(last, false) }, t('backTo', { code: last }));
+  const create = el('button.btn' + (back ? '' : '.primary'), { onclick: () => enter(newCode(), true, wantDebug) }, t('createRoom'));
+  const err = el('p.error', { role: 'alert', hidden: !error }, error || '');
+  const draft = { ...me, changed: () => saveMe(draft) };
+  const field = el('input.field', { maxLength: 5, placeholder: t('roomCode'), ariaLabel: t('roomCode'), autocomplete: 'off', spellcheck: false });
+  const join = e => {
+    e.preventDefault();
+    const c = field.value.trim().toUpperCase();
+    if (/^[A-Z0-9]{5}$/.test(c)) return enter(c, false);
+    err.textContent = t('err_code');
+    err.hidden = false;
+  };
+  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, themeButton()), el('div.homebox.split', {},
+    el('.brand', {}, el('.fan', { ariaHidden: 'true' }, [6, 200, 19].map(id => tileEl(id))), el('h1', {}, t('title')), credit(), el('p', {}, t('tagline'))),
+    el('.setup', {}, profileFields(draft), err,
+    el('.actions', {},
+      back,
+      invited
+        ? el('button.btn.primary', { onclick: () => enter(invited, false) }, t('joinRoom', { code: invited }))
+        : [create, debugSetting(),
+           el('form.joinrow', { onsubmit: join }, field, el('button.btn', {}, t('join')))],
+      el('button.btn', { onclick: howTo }, t('howTo'))), el('small.muted.build', {}, `build ${BUILD}`)))));
+  if (back) watchBack(back, last, until, () => create.classList.add('primary'));
+}
+
+// ---- Lobby -----------------------------------------------------------------
+const nameOf = id => state.players.find(p => p.id === id)?.name ?? '';
+const seedOf = id => Number(id.slice(1)) - 1;
+const pictureOf = id => (state.players.find(p => p.id === id)?.bot ? BOT : avatars[id]);
+const face = id => paintAvatar(el('.avatar'), nameOf(id), pictureOf(id), seedOf(id));
+
+// The host chooses who starts; everyone else only sees the current choice.
+function firstPicker(host) {
+  const label = id => id === null ? [icon(DICE), t('random')] : [face(id), el('span.who', {}, nameOf(id))];
+  const pick = state.pick ?? null;
+  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('goesFirst')), el('span.choice', {}, label(pick)));
+  const option = id => el('button', { type: 'button', ariaPressed: String(pick === id), onclick: () => net.send({ t: 'first', id }) }, label(id));
+  return el('.first-pick', {}, el('p.muted', {}, t('goesFirst')), el('.segment', { role: 'group', ariaLabel: t('goesFirst') }, option(null), state.players.filter(p => p.online).map(p => option(p.id))));
+}
+
+// How long a turn may take.
+function clockPicker(host) {
+  const label = n => (n ? t('minutes', { n: n / 60 }) : t('noClock'));
+  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('clock')), el('span.choice', {}, label(state.clock)));
+  return el('.first-pick', {}, el('p.muted', {}, t('clock')), el('.segment.four', { role: 'group', ariaLabel: t('clock') },
+    CLOCKS.map(n => el('button', { type: 'button', ariaPressed: String(state.clock === n), onclick: () => net.send({ t: 'clock', clock: n }) }, label(n)))));
+}
+
+// How well the bots play. The levels are presets of the traits under Advanced, and any other mix
+// reads "Custom". The host sets them; the others only see the level.
+let advanced = false; // whether the traits are showing
+let dragging = false; // the page is not rebuilt under a slider that is being moved
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => {
+  if (dragging) setTimeout(() => { dragging = false; if (state) render(); });
+});
+// The host's own changes show at once. Until the server has caught up with the latest one, its
+// older answers must not move the sliders back.
+let ahead = null; // { traits, until }
+function changeTraits(traits, msg) {
+  state.traits = traits;
+  ahead = { traits, until: Date.now() + 2000 };
+  net.send(msg);
+}
+function catchUp(msg) {
+  if (!ahead) return;
+  if (Date.now() > ahead.until || Object.keys(TRAITS).every(k => msg.traits[k] === ahead.traits[k])) ahead = null;
+  else msg.traits = ahead.traits;
+}
+function slide(id, [min, max, step], label, change) {
+  const output = el('output'), input = el('input', { id: 'slide-' + id, type: 'range', min, max, step, ariaLabel: label, onpointerdown: () => { dragging = true; }, oninput: () => change(Number(input.value)) });
+  const set = (value, text) => {
+    if (Number(input.value) !== value) input.value = value;
+    output.textContent = text;
+    input.style.setProperty('--at', (value - min) / (max - min)); // colors the track up to the handle
+  };
+  return { input, set, head: el('.levelname', {}, el('span', {}, label), output) };
+}
+function levelPicker(host) {
+  const name = n => (n ? t('levelOf', { n }) : t('custom'));
+  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('botLevel')), el('span.choice', {}, name(levelOf(state.traits))));
+  const choose = level => { changeTraits({ ...state.traits, ...PRESETS[level] }, { t: 'level', level }); show(); };
+  const main = slide('level', [1, 5, 1], t('botLevel'), choose);
+  main.input.onclick = () => { if (!levelOf(state.traits)) choose(Number(main.input.value)); }; // the same level again brings its preset back
+  const rows = Object.keys(TRAITS).map(key => {
+    const [label, hint] = t('trait')[key], s = slide(key, TRAITS[key], label, value => { changeTraits({ ...state.traits, [key]: value }, { t: 'trait', key, value }); show(); });
+    const text = n => (key === 'reach' && n === TRAITS.reach[1] ? t('wholeTable') : TRAITS[key][1] === 100 ? t('percent', { n }) : String(n));
+    return { box: el('.level', {}, s.head, s.input, el('small.muted', {}, hint)), show: () => s.set(state.traits[key], text(state.traits[key])) };
+  });
+  const show = () => {
+    const level = levelOf(state.traits);
+    main.set(level ?? nearest(), name(level));
+    main.input.classList.toggle('custom', !level);
+    rows.forEach(r => r.show());
+  };
+  show();
+  const more = el('details.advanced', { open: advanced, ontoggle: () => { advanced = more.open; } }, el('summary', {}, t('advanced')), el('.traits', {}, rows.map(r => r.box)));
+  return el('.bots', {}, el('.level', {}, main.head, main.input, el('.notches', { ariaHidden: 'true' }, [1, 2, 3, 4, 5].map(() => el('i')))), more);
+}
+// Where the level's handle rests for a mix of its own: the preset with the closest traits.
+function nearest() {
+  const far = l => Object.entries(PRESETS[l]).reduce((a, [k, v]) => a + Math.abs(v - state.traits[k]) / (TRAITS[k][1] - TRAITS[k][0]), 0);
+  return Number(Object.keys(PRESETS).reduce((a, b) => (far(b) < far(a) ? b : a)));
+}
+
+function lobby() {
+  const held = document.activeElement?.id; // the page is drawn again, so keep the keyboard where it was
+  const host = state.you === state.host, online = state.players.filter(p => p.online).length;
+  const act = (path, label, onclick) => el('button.act', { type: 'button', title: label, ariaLabel: label, onclick }, icon(path));
+  const rows = state.players.map(p => el('li' + (p.online ? '' : '.gone'), {}, face(p.id), el('span.who', {}, p.name),
+    p.id === state.host && el('span.crown', { title: t('host'), role: 'img', ariaLabel: t('host') }, icon(CROWN)),
+    !p.online && el('small.muted', {}, t('offline')),
+    p.id === state.you ? act(PEN, t('editProfile'), editProfile)
+      : host && act(CROSS, t('removePlayer', { name: p.name }), () => net.send({ t: 'kick', id: p.id }))));
+  while (rows.length < MAX_PLAYERS) rows.push(host ? el('li.empty', {}, el('button.addbot', { type: 'button', onclick: () => net.send({ t: 'bot' }) }, el('.avatar', {}, '+'), el('span.who', {}, t('addBot')))) : el('li.empty', {}, el('.avatar'), el('span.who', {}, t('openSeat'))));
+  const exit = el('button.link.iconbtn', { type: 'button', title: t('leave'), ariaLabel: t('leave'), onclick: leave }, icon(EXIT));
+  screen(el('.home.lobby', {}, el('.corner.left', {}, exit), el('.corner', {}, debugTools(),
+    el('button.btn.howto', { type: 'button', onclick: howTo }, t('howTo')),
+    el('button.link.iconbtn', { type: 'button', title: t('connInfo'), ariaLabel: t('connInfo'), onclick: connInfo }, icon(SIGNAL)), themeButton()), el('div.homebox', {},
+    el('.share', {},
+      el('button.qrbtn', { type: 'button', title: t('copyLink'), ariaLabel: t('copyLink'), onclick: copyLink }, qr(), el('small.muted', {}, t('clickCopy'))),
+      el('.coderow', {}, el('h1', {}, code), el('button.iconbtn', { type: 'button', title: t('copyCode'), ariaLabel: t('copyCode'), onclick: copyCode }, icon(COPY)))),
+    el('ul.roster', {}, rows),
+    state.players.some(p => p.bot) && levelPicker(host),
+    clockPicker(host),
+    online >= MIN_PLAYERS && firstPicker(host),
+    host && el('button.btn.primary', { disabled: online < MIN_PLAYERS, onclick: () => net.send({ t: 'start' }) }, t('start')),
+    online < MIN_PLAYERS ? el('p.muted', {}, t('needPlayers')) : !host && el('p.muted', {}, t('waitHost', { name: nameOf(state.host) })))));
+  if (held?.startsWith('slide-')) document.getElementById(held)?.focus({ preventScroll: true });
+}
+
+// ---- Table: built once per game, then updated in place so things can animate -
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const act = msg => net?.send({ no: state.game.no, step: state.step, ...msg });
+
+function buildTable(g) {
+  const T = { no: g.no, step: null, people: [], tiles: new Map(), sel: new Set(), draft: null, past: [], busy: false, sort: store.get('sort') === 'group' ? 'group' : 'run' };
+  const mineAt = g.seats.findIndex(s => s.id === state.you), n = g.seats.length;
+  T.me = mineAt;
+  g.seats.forEach((s, i) => {
+    const mine = i === mineAt, P = { id: s.id, i, mine, avatar: el('.avatar'), name: el('.name'), clock: el('span.clock'), order: (i - mineAt + n) % n };
+    P.count = el('span.count');
+    P.frozen = el('span.frozen', { title: t('notOpen'), ariaLabel: t('notOpen'), role: 'img' }, String(OPENING));
+    const who = el(mine ? 'button.who2' : '.who2', mine ? { type: 'button', title: t('profile'), onclick: editProfile } : {}, P.avatar, P.name);
+    P.root = el('.person' + (mine ? '.self' : ''), {}, el('.idline', {}, who, P.clock, P.frozen, P.count));
+    T.people.push(P);
+  });
+  const self = T.people[mineAt].root, small = (path, label, onclick) => el('button.btn.square', { type: 'button', title: label, ariaLabel: label, onclick }, icon(path));
+  T.status = el('.status', { role: 'status' });
+  T.pile = el('button.pile', { type: 'button', onclick: () => finishTurn({ t: 'draw' }) });
+  T.sorter = el('button.btn.square.sorter', { type: 'button', onclick: () => { T.sort = T.sort === 'run' ? 'group' : 'run'; store.set('sort', T.sort); drawTiles(T, state.game); } });
+  T.undo = small(UNDO, t('undo'), () => { T.draft = T.past.pop(); T.sel.clear(); shareDraft(); });
+  T.reset = small(RESET, t('reset'), () => { T.draft = null; T.past = []; T.sel.clear(); shareDraft(); });
+  T.done = el('button.btn.pass', { type: 'button', onclick: () => finishTurn({ t: 'play', table: T.draft }) }, t('done'));
+  T.rack = el('.rack', { role: 'group', ariaLabel: t('rack') });
+  self.append(T.status, el('.tools', {}, T.sorter, T.undo, T.reset, T.pile, T.done), T.rack);
+  T.board = el('.board', { role: 'group', ariaLabel: t('table') });
+  T.fresh = el('button.set.fresh', { type: 'button', title: t('newSet'), ariaLabel: t('newSet') }, '+');
+  const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
+  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), themeButton()),
+    el('.others.of' + others.length, {}, others.map(P => P.root)), T.board, self);
+  T.view.addEventListener('pointerdown', grab);
+  T.view.addEventListener('click', e => { if (e.detail === 0) tapAt(e.target); }); // keyboard; pointers are handled when they lift
+  T.tick = setInterval(() => drawClock(T), 250);
+  T.stop = () => { clearInterval(T.tick); clearTimeout(T.asking); drop(); };
+  screen(T.view);
+  return T;
+}
+addEventListener('resize', () => { if (table) fit(table); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && table) { drop(); if (table.sel.size) { table.sel.clear(); drawTiles(table, state.game); } } });
+
+const canMove = () => table?.mine && !table.busy;
+const shownTable = () => (table.mine ? table.draft : state.game.draft) ?? state.game.table;
+function finishTurn(msg) {
+  const T = table;
+  if (!canMove()) return;
+  T.busy = true;
+  T.sel.clear();
+  act(msg);
+  drawTable();
+  setTimeout(() => { if (table === T && T.busy) { T.busy = false; drawTable(); } }, 3000); // the message was lost
+}
+function shareDraft() {
+  act({ t: 'draft', table: table.draft ?? state.game.table });
+  drawTable();
+}
+// to: the index of a set, null for a new one, undefined for the rack.
+function place(ids, to) {
+  const T = table, g = state.game, before = shownTable(), fixed = new Set(g.table.flat());
+  if (to === undefined) {
+    if (ids.some(id => fixed.has(id))) toast(t('stays'));
+    ids = ids.filter(id => !fixed.has(id));
+  }
+  const after = moveTiles(before, ids, to), same = JSON.stringify(after) === JSON.stringify(before);
+  T.sel.clear();
+  if (same) return drawTable();
+  T.past.push(T.draft);
+  T.draft = after;
+  shareDraft();
+}
+
+// ---- Dragging and tapping ----
+// A tap picks a tile up or, on a yellow place, puts the picked tiles there. Moving further drags.
+let held = null; // { id, ids, x, y, ghost }
+const spotAt = node => {
+  const set = node?.closest?.('.set');
+  if (set) return set === table.fresh ? null : set.at;
+  if (node?.closest?.('.board')) return null;
+  return node?.closest?.('.self') ? undefined : false; // false: nowhere
+};
+function grab(e) {
+  if (e.button || held || !canMove() || e.target.closest('.who2, .tools, .top')) return;
+  const tile = e.target.closest('.rack .tile, .board .tile');
+  held = { id: tile?.tile, on: e.target, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+  addEventListener('pointermove', drag);
+  addEventListener('pointerup', letGo);
+  addEventListener('pointercancel', drop);
+}
+function drag(e) {
+  if (e.pointerId !== held?.pointer || held.id === undefined) return;
+  const T = table;
+  if (!held.ghost) {
+    if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 7) return;
+    if (!T.sel.has(held.id)) T.sel.clear();
+    held.ids = T.sel.size ? sorted([...T.sel]) : [held.id];
+    const size = Math.max(T.tiles.get(held.id).offsetWidth, 34);
+    held.ghost = el('.ghost', {}, held.ids.map(id => tileEl(id)));
+    held.ghost.style.setProperty('--tw', size + 'px');
+    held.lead = held.ids.indexOf(held.id) * (size + 3) + size / 2;
+    document.body.append(held.ghost);
+    held.ids.forEach(id => T.sel.add(id));
+    drawTiles(T, state.game);
+    held.ids.forEach(id => T.tiles.get(id).classList.add('lifted'));
+  }
+  const lift = e.pointerType === 'touch' ? 34 : 0; // above the finger, so it can be seen
+  held.ghost.style.transform = `translate(${e.clientX - held.lead}px, ${e.clientY - held.ghost.offsetHeight / 2 - lift}px)`;
+  held.to = target(e.clientX, e.clientY - lift);
+  for (const s of T.board.children) s.classList.toggle('over', held.to === (s === T.fresh ? null : s.at) && held.to !== false);
+}
+// The set under a point, or the closest one if it is only just missed.
+function target(x, y) {
+  const at = spotAt(document.elementFromPoint(x, y));
+  if (at !== null) return at;
+  let best = null, near = 12;
+  for (const s of table.board.querySelectorAll('.set:not(.fresh)')) {
+    const r = s.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    if (d < near) { near = d; best = s.at; }
+  }
+  return best;
+}
+function letGo(e) {
+  if (e.pointerId !== held?.pointer) return;
+  const h = held;
+  if (!h.ghost) { drop(); return canMove() && tapAt(h.on); }
+  const from = new Map([...h.ghost.children].map(c => [c.tile, c.getBoundingClientRect()]));
+  drop();
+  if (!canMove()) return;
+  table.from = from;
+  if (h.to === false) { table.sel.clear(); return drawTable(); }
+  place(h.ids, h.to);
+}
+function drop() {
+  removeEventListener('pointermove', drag);
+  removeEventListener('pointerup', letGo);
+  removeEventListener('pointercancel', drop);
+  const h = held;
+  held = null;
+  if (!h?.ghost || !table) return;
+  h.ghost.remove();
+  table.view.querySelectorAll('.lifted, .over').forEach(n => n.classList.remove('lifted', 'over'));
+}
+function tapAt(node) {
+  const T = table;
+  if (!canMove() || node.closest('.who2, .tools, .top, .others')) return;
+  const id = node.closest('.tile')?.tile, set = node.closest('.set'), ids = sorted([...T.sel]);
+  if (ids.length && set && (set.classList.contains('pick') || id === undefined)) return place(ids, set === T.fresh ? null : set.at);
+  if (id !== undefined) T.sel.has(id) ? T.sel.delete(id) : T.sel.add(id);
+  else if (ids.length && node.closest('.board')) return place(ids, null);
+  else if (ids.length && node.closest('.rack') && ids.some(x => !T.hand.includes(x))) return place(ids, undefined);
+  else T.sel.clear();
+  drawTiles(T, state.game);
+}
+
+// ---- Drawing ----
+const byRun = (a, b) => isJoker(a) - isJoker(b) || col(a) - col(b) || num(a) - num(b) || a - b;
+const byGroup = (a, b) => isJoker(a) - isJoker(b) || num(a) - num(b) || col(a) - col(b) || a - b;
+const sorted = ids => ids.sort(table.sort === 'run' ? byRun : byGroup);
+const FLIP_MS = 420;
+
+function drawTiles(T, g) {
+  const sets = shownTable(), onTable = new Set(sets.flat()), fixed = new Set(g.table.flat()), seat = g.seats[T.me], quick = still();
+  const was = new Map();
+  if (T.drawn && !quick) for (const [id, e] of T.tiles) if (e.isConnected) was.set(id, e.getBoundingClientRect());
+  for (const [id, r] of T.from ?? []) was.set(id, r);
+  T.from = null;
+  T.hand = sorted(seat.rack.filter(id => !onTable.has(id)));
+  const tile = id => {
+    let e = T.tiles.get(id);
+    if (!e) T.tiles.set(id, e = tileEl(id, 'button'));
+    const chosen = T.sel.has(id);
+    e.classList.toggle('chosen', chosen);
+    e.ariaPressed = String(chosen);
+    // Tiles laid this turn, or by the last player, stand out until the next move.
+    e.classList.toggle('new', onTable.has(id) ? !fixed.has(id) || (g.phase === 'shown' || !T.moved) && !!g.last?.tiles.includes(id) : id === seat.got);
+    return e;
+  };
+  const ids = [...T.sel];
+  const boxes = sets.map((s, i) => {
+    const e = el('.set' + (readSet(s) ? '' : '.open'), {}, s.map(tile));
+    e.at = i;
+    if (ids.length && !ids.every(id => s.includes(id)) && moveTiles(sets, ids, i).every(x => readSet(x) || sets.some(y => y.length === x.length && y.every(id => x.includes(id))))) e.classList.add('pick');
+    return e;
+  });
+  T.fresh.classList.toggle('pick', ids.length > 0);
+  T.board.replaceChildren(...boxes, T.fresh);
+  T.rack.replaceChildren(...T.hand.map(tile));
+  fit(T);
+  if (T.drawn && !quick) {
+    const by = T.people[g.last?.by ?? g.turn], pile = T.pile.getBoundingClientRect();
+    const mover = g.phase === 'play' && !T.mine && g.draft ? T.people[g.turn] : by;
+    for (const id of [...onTable, ...T.hand]) {
+      const e = T.tiles.get(id), to = e.getBoundingClientRect(), start = was.get(id) ?? (onTable.has(id) ? mover.avatar.getBoundingClientRect() : pile);
+      const dx = start.left + start.width / 2 - to.left - to.width / 2, dy = start.top + start.height / 2 - to.top - to.height / 2, size = start.width / to.width;
+      if (Math.abs(dx) + Math.abs(dy) < 2 && Math.abs(size - 1) < .04) continue;
+      e.getAnimations().forEach(a => a.cancel());
+      e.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${size})`, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: FLIP_MS, easing: 'cubic-bezier(.3, .7, .2, 1)' });
+    }
+  }
+  // Tiles that went back to someone else's rack are no longer ours to show.
+  for (const id of T.tiles.keys()) if (!onTable.has(id) && !seat.rack.includes(id)) T.tiles.delete(id);
+  T.drawn = true;
+  const byRunNow = T.sort === 'run';
+  T.sorter.title = T.sorter.ariaLabel = t(byRunNow ? 'byGroup' : 'byRun');
+  T.sorter.replaceChildren(...(byRunNow ? [6, 19] : [6, 7]).map(id => tileEl(id)));
+}
+// The largest tiles that fit without scrolling. Below the smallest size the table scrolls.
+function fit(T) {
+  const phone = innerWidth <= 860, gap = 4, wide = T.rack.clientWidth;
+  let size = phone ? 42 : 46;
+  while (size > (phone ? 30 : 32) && Math.ceil(T.hand.length / Math.floor((wide + gap) / (size + gap))) > (phone ? 3 : 2)) size -= 1;
+  T.rack.style.setProperty('--tw', size + 'px');
+  const box = T.board;
+  let low = phone ? 23 : 28, high = phone ? 38 : 46;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    box.style.setProperty('--tw', mid + 'px');
+    if (box.scrollHeight > box.clientHeight + 1) high = mid - 1; else low = mid;
+  }
+  box.style.setProperty('--tw', low + 'px');
+}
+
+function drawClock(T) {
+  const g = state?.game;
+  if (!g || table !== T) return;
+  T.people.forEach(P => {
+    const on = g.phase === 'play' && g.turn === P.i && T.ends !== null;
+    P.clock.hidden = !on;
+    if (!on) return;
+    const s = Math.max(0, Math.ceil(((T.waiting ? T.left : T.ends - Date.now())) / 1000));
+    P.clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    P.clock.classList.toggle('low', s <= 10);
+  });
+  if (g.phase === 'play' && T.ends !== null && !T.waiting && Date.now() > T.ends + 700 && T.asked !== state.step) {
+    T.asked = state.step;
+    net.send({ t: 'time' });
+  }
+}
+
+// The host can end the wait. It cannot be closed: it goes away when everyone is back.
+function askHost(T, missing) {
+  clearTimeout(T.asking);
+  if (!missing.length || state.you !== state.host) {
+    T.ask?.remove();
+    T.ask = null;
+    return;
+  }
+  const show = () => {
+    if (table !== T) return;
+    T.ask?.remove();
+    T.ask = el('.ask', { role: 'alertdialog', ariaLabel: t('waitTitle') }, el('h2', {}, t('waitTitle')),
+      el('.missing', {}, missing.map(id => el('.waitfor', {}, face(id), el('span.pname', {}, nameOf(id))))), el('p.muted', {}, t('waitText')),
+      el('button.btn.danger', { onclick: () => net.send({ t: 'lobby' }) }, t('backToRoom')));
+    T.view.append(T.ask);
+  };
+  if (T.ask) show();
+  else T.asking = setTimeout(show, 1500); // a quick reload should not flash it
+}
+
+function statusText(T, g, missing) {
+  const name = nameOf(g.seats[g.turn].id), seat = g.seats[T.me];
+  if (missing.length) return [t('waiting', { names: missing.map(nameOf).join(t('sep')) })];
+  if (g.phase === 'over') return [];
+  if (g.phase === 'shown') {
+    const { tiles, opened, drew } = g.last, n = tiles.length;
+    return [opened && n ? t('opened', { name }) : n ? fill(t('laid')[Math.min(n, 2)], { name, n }) : t(drew ? 'drew' : 'passed', { name })];
+  }
+  if (!T.mine) return [t('turnOf', { name }), g.draft ? '' : t('thinking')];
+  if (!T.moved) return [t('yourTurn'), seat.open ? t(g.pool ? 'playOrDraw' : 'playOrPass') : t('openFirst', { n: OPENING })];
+  return [t('yourTurn'), T.check.why && T.check.why !== 'nothing' ? fill(t('why')[T.check.why], { n: T.check.points }) : T.check.why ? t('playOrDraw') : t('ready')];
+}
+
+function drawTable() {
+  const g = state.game;
+  if (table?.no !== g.no) table = buildTable(g);
+  const T = table, first = T.step === null, over = g.phase === 'over', seat = g.seats[T.me];
+  const missing = over ? [] : g.seats.filter(s => !state.players.find(p => p.id === s.id)?.online).map(s => s.id);
+  if (T.step !== state.step) {
+    drop();
+    T.step = state.step;
+    T.sel.clear();
+    T.past = [];
+    T.busy = false;
+    T.draft = g.phase === 'play' && g.turn === T.me ? g.draft : null; // a reload finds the tiles where they were
+  }
+  T.waiting = missing.length > 0;
+  T.mine = !over && !T.waiting && g.phase === 'play' && g.turn === T.me;
+  if (!T.mine) { drop(); T.sel.clear(); }
+  T.check = check(g.table, seat, shownTable());
+  T.moved = !!shownTable() && shownTable() !== g.table && JSON.stringify(shownTable()) !== JSON.stringify(g.table);
+  if (T.got !== state) { // a new message, and not just a redraw
+    T.got = state;
+    T.left = g.left;
+    T.ends = g.left === null ? null : Date.now() + g.left;
+  }
+  T.debug.replaceChildren(debugTools() ?? '');
+
+  T.people.forEach(P => {
+    const s = g.seats[P.i], out = g.turn === P.i && !P.mine && g.phase === 'play' ? shownTable().flat().length - g.table.flat().length : 0;
+    paintAvatar(P.avatar, nameOf(P.id), pictureOf(P.id), seedOf(P.id));
+    P.name.textContent = nameOf(P.id);
+    P.root.classList.toggle('turn', !over && g.turn === P.i);
+    P.root.classList.toggle('away', missing.includes(P.id));
+    P.frozen.hidden = s.open;
+    const n = P.mine ? s.rack.filter(id => !shownTable().flat().includes(id)).length : s.count - out;
+    P.count.textContent = n;
+    P.count.title = P.count.ariaLabel = t('tilesLeft', { n });
+  });
+  const free = T.mine && !T.busy;
+  T.pile.replaceChildren(el('b', {}, String(g.pool)), el('small', {}, t(g.pool ? 'draw' : 'pass')));
+  T.pile.disabled = !free || T.moved;
+  T.pile.classList.toggle('pick', free && !T.moved);
+  T.done.disabled = !free || !!T.check.why;
+  T.undo.disabled = !free || !T.past.length;
+  T.reset.disabled = !free || !T.moved;
+  drawTiles(T, g);
+  drawClock(T);
+
+  const [head, small] = statusText(T, g, missing);
+  T.status.replaceChildren(el('b', {}, head ?? ''), small ? el('small', {}, small) : '');
+  if (over) T.status.replaceChildren(el('button.btn', { type: 'button', onclick: () => { T.hide = false; T.result.hidden = false; } }, t('result')));
+  askHost(T, missing);
+  drawResult(T, g, over);
+}
+
+function drawResult(T, g, over) {
+  const seen = !!T.result; // only the first showing is animated
+  T.result?.remove();
+  T.result = null;
+  if (!over) return;
+  const host = state.you === state.host, enough = state.players.filter(p => p.online).length >= MIN_PLAYERS, w = g.seats[g.winner], empty = !w.rack.length;
+  const person = s => el('.wperson', {}, face(s.id), el('span.pname', {}, nameOf(s.id)));
+  const tiles = ids => el('.minis', {}, [...ids].sort(byRun).map(id => tileEl(id)));
+  const points = i => el('span.points', {}, g.points[i] > 0 ? `+${g.points[i]}` : g.points[i] < 0 ? `\u2212${-g.points[i]}` : '0');
+  T.result = el('.veil' + (seen ? '.seen' : ''), { hidden: !!T.hide }, el('.result', { role: 'dialog', ariaLabel: t('result') },
+    el('.won', {}, person(w), el('.wonwith', {}, tiles(empty ? g.last.tiles : w.rack), points(g.winner))),
+    el('div', {}, el('h2', {}, w.id === state.you ? t('youWin') : t('wins', { name: nameOf(w.id) })), el('p.muted', {}, empty ? t('winEmpty') : t('winLow', { n: rackPoints(w.rack) }))),
+    el('.losers', {}, g.seats.map((s, i) => s !== w && el('.loser', {}, person(s), tiles(s.rack), points(i)))),
+    host ? el('.row', {}, el('button.btn.primary', { disabled: !enough, onclick: () => net.send({ t: 'start' }) }, t('again')), el('button.btn', { onclick: () => net.send({ t: 'lobby' }) }, t('backToRoom')))
+      : el('p.muted', {}, t('waitAgain')),
+    el('.row', {}, el('button.link', { onclick: () => { T.hide = true; T.result.hidden = true; } }, t('seeBoard')), !host && el('button.link', { onclick: leave }, t('leave')))));
+  T.view.append(T.result);
+}
+
+function render() {
+  if (state.game?.seats.some(s => s.id === state.you)) drawTable();
+  else if (!dragging) lobby();
+}
+
+// Reloading mid-game drops you straight back into your seat.
+keyReady.then(() => {
+  if (store.get('name' + mySlot)) Object.assign(me, { name: cleanName(store.get('name' + mySlot)), avatar: store.get('avatar' + mySlot) });
+  if (!me.name) saveMe({ ...me, name: randomName() }); // kept until they change it
+  const link = codeFromLink();
+  if (link && store.get('room' + mySlot) === link) enter(link, false);
+  else home();
+});
+addEventListener('hashchange', () => { const c = codeFromLink(); if (c && c !== code) { net?.close(); net = state = null; home(); } });
