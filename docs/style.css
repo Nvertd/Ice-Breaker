@@ -225,6 +225,7 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .self { padding: 10px 14px 12px; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 10px 14px; }
 .self .who2 { margin-right: 0; }
 .self .who2 .avatar { --s: 36px; }
+.self .clock { font-size: 1.875rem; line-height: 1; letter-spacing: -.02em; }
 .self .rack { grid-column: 1 / -1; }
 .status { min-width: 0; text-align: center; }
 .status b { display: block; font-weight: 800; line-height: 1.2; }
@@ -332,6 +333,7 @@ dialog dt { font-weight: 800; }
   .board { padding: 5px; border-radius: 12px; }
   .self { padding: 8px; gap: 8px; border-radius: 14px; grid-template-columns: minmax(0, 1fr) auto; }
   .self .who2 .avatar { --s: 30px; }
+  .self .clock { font-size: 1.5rem; }
   .self .frozen { display: none; } /* the status says it */
   .self .idline { grid-area: 1 / 1; }
   .self .status { grid-area: 1 / 2; text-align: right; max-width: 172px; min-height: 38px; display: grid; align-content: center; }
