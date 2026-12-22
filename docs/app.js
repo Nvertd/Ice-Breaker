@@ -5,7 +5,7 @@ import { sortRack } from './solver.js';
 import { t, fill } from './strings.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
-import { cleanName, NAME_MAX, CLOCKS } from './room.js';
+import { cleanName, NAME_MAX, CLOCKS, LENGTHS } from './room.js';
 import qrcode from './vendor/qrcode.js';
 
 const BUILD = document.querySelector('meta[name=build]')?.content || 'unknown'; // changes with every update
@@ -335,7 +335,7 @@ function settings() {
   d.addEventListener('close', () => clearTimeout(timer));
 }
 function endGame() {
-  dialog(el('h2', {}, t('endSure')), el('p', {}, t('endText')), close => el('.row', {},
+  dialog(el('h2', {}, t('endSure')), el('p', {}, t(state.match ? 'endMatch' : 'endText')), close => el('.row', {},
     el('button.btn.primary.first', { onclick: close }, t('keepPlaying')), el('button.btn.danger', { onclick: () => { close(); net?.send({ t: 'lobby' }); } }, t('endGame'))))
     .querySelector('.first').focus({ preventScroll: true }); // Enter keeps playing
 }
@@ -472,6 +472,13 @@ function clockPicker(host) {
     CLOCKS.map(n => el('button', { type: 'button', ariaPressed: String(state.clock === n), onclick: () => net.send({ t: 'clock', clock: n }) }, label(n)))));
 }
 
+function matchPicker(host) {
+  const label = n => (n > 1 ? t('bestOf', { n }) : t('oneGame')), { length = 1 } = state, info = length > 1 && el('small.muted', {}, t('matchInfo', { n: length }));
+  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('match')), el('span.choice', {}, label(length)), info);
+  return el('.first-pick', {}, el('p.muted', {}, t('match')), el('.segment.four', { role: 'group', ariaLabel: t('match') },
+    LENGTHS.map(n => el('button', { type: 'button', ariaPressed: String(length === n), onclick: () => net.send({ t: 'length', length: n }) }, label(n)))), info);
+}
+
 // How well the bots play. The levels are presets of the traits under Advanced, and any other mix
 // reads "Custom". The host sets them; the others only see the level.
 let advanced = false; // whether the traits are showing
@@ -548,6 +555,7 @@ function lobby() {
     el('ul.roster', {}, rows),
     state.players.some(p => p.bot) && levelPicker(host),
     clockPicker(host),
+    matchPicker(host),
     online >= MIN_PLAYERS && firstPicker(host),
     host && el('button.btn.primary', { disabled: online < MIN_PLAYERS, onclick: () => net.send({ t: 'start' }) }, t('start')),
     online < MIN_PLAYERS ? el('p.muted', {}, t('needPlayers')) : !host && el('p.muted', {}, t('waitHost', { name: nameOf(state.host) })))));
@@ -585,7 +593,7 @@ function buildTable(g) {
   T.grid = el('.grid', {}, T.halves);
   T.board.append(T.grid);
   const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
-  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), themeButton()),
+  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), themeButton()),
     el('.others.of' + others.length, {}, others.map(P => P.root)), T.board, self);
   T.view.addEventListener('pointerdown', grab);
   T.view.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); }); // press and hold is ours
@@ -913,6 +921,9 @@ function drawTable() {
     T.ends = g.left === null ? null : Date.now() + g.left;
   }
   T.debug.replaceChildren(debugTools() ?? '');
+  const { match } = state;
+  T.match.hidden = !match;
+  if (match) T.match.textContent = t('gameOf', { n: Math.min(match.of, match.games.length + !over), of: match.of });
 
   T.people.forEach(P => {
     const s = g.seats[P.i], out = g.turn === P.i && !P.mine && g.phase === 'play' ? now.flat().length - g.table.flat().length : 0;
@@ -942,6 +953,17 @@ function drawTable() {
   drawResult(T, g, over);
 }
 
+// The points of a match: a row for each player, best first, and a column for each game played.
+const totalOf = id => state.match.games.reduce((a, game) => a + (game[id] ?? 0), 0);
+const signed = n => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : '0');
+function standings() {
+  const { games } = state.match, ids = state.game.seats.map(s => s.id).sort((a, b) => totalOf(b) - totalOf(a));
+  return el('table.standings', {},
+    el('thead', {}, el('tr', {}, el('th'), games.map((_, i) => el('th', { title: t('gameNo', { n: i + 1 }), ariaLabel: t('gameNo', { n: i + 1 }) }, String(i + 1))), el('th', {}, t('total')))),
+    el('tbody', {}, ids.map(id => el('tr', {}, el('th', { title: nameOf(id) }, el('span.wperson', {}, face(id), el('span.pname', {}, nameOf(id)))),
+      games.map(game => el('td' + (game[id] > 0 ? '.up' : ''), {}, signed(game[id] ?? 0).replace('+', ''))), el('td.sum', {}, signed(totalOf(id)))))));
+}
+
 function drawResult(T, g, over) {
   const seen = !!T.result; // only the first showing is animated
   T.result?.remove();
@@ -950,15 +972,25 @@ function drawResult(T, g, over) {
   const host = state.you === state.host, enough = state.players.filter(p => p.online).length >= MIN_PLAYERS, w = g.seats[g.winner], empty = !w.rack.length;
   const person = s => el('.wperson', {}, face(s.id), el('span.pname', {}, nameOf(s.id)));
   const tiles = ids => el('.minis', {}, [...ids].sort(byRun).map(id => tileEl(id)));
-  const points = i => el('span.points', {}, g.points[i] > 0 ? `+${g.points[i]}` : g.points[i] < 0 ? `\u2212${-g.points[i]}` : '0');
-  T.result = el('.veil' + (seen ? '.seen' : ''), { hidden: !!T.hide }, el('.result', { role: 'dialog', ariaLabel: t('result') },
-    el('.won', {}, person(w), el('.wonwith', {}, tiles(empty ? g.last.tiles : w.rack), points(g.winner))),
+  const points = i => el('span.points', {}, signed(g.points[i]));
+  const { match } = state, going = !!match && match.games.length < match.of, last = !!match && !going;
+  const back = () => (going ? endGame() : net.send({ t: 'lobby' }));
+  T.result = el('.veil' + (seen ? '.seen' : '') + (match ? '.ofmatch' : ''), { hidden: !!T.hide }, el('.result', { role: 'dialog', ariaLabel: t('result') },
+    ...(last ? matchWon(match, person) : [el('.won', {}, person(w), el('.wonwith', {}, tiles(empty ? g.last.tiles : w.rack), points(g.winner))),
     el('div', {}, el('h2', {}, w.id === state.you ? t('youWin') : t('wins', { name: nameOf(w.id) })), el('p.muted', {}, empty ? t('winEmpty') : t('winLow', { n: rackPoints(w.rack) }))),
-    el('.losers', {}, g.seats.map((s, i) => s !== w && el('.loser', {}, person(s), tiles(s.rack), points(i)))),
-    host ? el('.row', {}, el('button.btn.primary', { disabled: !enough, onclick: () => net.send({ t: 'start' }) }, t('again')), el('button.btn', { onclick: () => net.send({ t: 'lobby' }) }, t('backToRoom')))
-      : el('p.muted', {}, t('waitAgain')),
+    el('.losers', {}, g.seats.map((s, i) => s !== w && el('.loser', {}, person(s), tiles(s.rack), points(i))))]),
+    match && (going ? el('div.after', {}, el('p.muted', {}, t('standings', { n: match.games.length, of: match.of })), standings()) : standings()),
+    host ? el('.row', {}, el('button.btn.primary', { disabled: !enough && !going, onclick: () => net.send({ t: 'start' }) }, t(going ? 'nextGame' : 'again')), el('button.btn', { onclick: back }, t('backToRoom')))
+      : el('p.muted', {}, t(going ? 'waitNext' : 'waitAgain')),
     el('.row', {}, el('button.link', { onclick: () => { T.hide = true; T.result.hidden = true; } }, t('seeBoard')), !host && el('button.link', { onclick: leave }, t('leave')))));
   T.view.append(T.result);
+}
+
+// The top of the result once the last game of a match is over.
+function matchWon(match, person) {
+  const { seats } = state.game, top = Math.max(...seats.map(s => totalOf(s.id))), best = seats.filter(s => totalOf(s.id) === top), [w] = best;
+  const title = best.length > 1 ? t('tie', { names: best.map(s => nameOf(s.id)).join(t('sep')) }) : w.id === state.you ? t('youWinMatch') : t('winsMatch', { name: nameOf(w.id) });
+  return [el('.won', {}, best.map(person), el('span.points', {}, signed(top))), el('div', {}, el('h2', {}, title), el('p.muted', {}, t('mostPoints', { n: match.of })))];
 }
 
 function render() {

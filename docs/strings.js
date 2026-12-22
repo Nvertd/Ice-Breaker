@@ -15,7 +15,7 @@ export const STRINGS = {
     logLong: 'This log is too long to hand over directly. Download it, then drop the file on the GitHub upload page.', waiting: 'Waiting for {names} to rejoin',
     waitTitle: 'Waiting for players to rejoin', waitText: 'Play resumes when everyone is back.', again: 'Play again', backToRoom: 'Back to room',
     seeBoard: 'See the table', result: 'Result', waitAgain: 'Waiting for the host to start again.', endGame: 'End game', endSure: 'End this game for everyone?',
-    endText: 'Everyone goes back to the room, and this game is lost.', keepPlaying: 'Keep playing', notice_ended: '{name} ended the game',
+    endText: 'Everyone goes back to the room, and this game is lost.', endMatch: 'Everyone goes back to the room, and this match is lost.', keepPlaying: 'Keep playing', notice_ended: '{name} ended the game',
     notice_back: '{name} brought everyone back to the room', leave: 'Leave', stay: 'Stay', leaveSure: 'Leave this room?',
     leaveText: 'You can come back from the home page for 10 minutes.', leaveLast: 'Nobody else is here, so you will need the room code to come back.',
     connecting: 'Connecting to the room\u2026', reconnecting: 'Connection lost. Reconnecting\u2026', stepServer: 'Reach the game server', stepJoin: 'Join the room',
@@ -30,7 +30,9 @@ export const STRINGS = {
     goesFirst: 'Who goes first', needPlayers: 'Invite a friend or add a bot to start.', err_full: 'That room already has 6 players.',
     debugInfo: 'Records moves, connections, errors and each player\u2019s browser, without names or tiles. Nothing is sent until the host saves the log to GitHub, where it is public.',
     reportNote: 'No names, tiles or network addresses are included. Sending needs a GitHub account, and the report will be public.',
-    clock: 'Time per turn', noClock: 'No limit', minutes: '{n} min',
+    clock: 'Time per turn', noClock: 'No limit', match: 'Match', oneGame: '1 game', bestOf: 'Best of {n}', matchInfo: 'All {n} games are played. The most points in total win.',
+    gameOf: 'Game {n} of {of}', standings: 'Points after {n} of {of}', gameNo: 'Game {n}', total: 'Total', nextGame: 'Next game', waitNext: 'Waiting for the host to start the next game.',
+    youWinMatch: 'You win the match', winsMatch: '{name} wins the match', tie: 'Tie: {names}', mostPoints: 'Most points after {n} games', minutes: '{n} min',
     addBot: 'Add a bot', botLevel: 'Bot difficulty', levelOf: '{n} of 5', custom: 'Custom', advanced: 'Advanced',
     trait: {
       reach: ['Rearranging', 'Sets a bot can take apart at once'],
@@ -58,6 +60,7 @@ export const STRINGS = {
       ['Jokers', 'The snowflake stands for any tile. It can be moved once you have broken the ice, but it stays on the table.'],
       ['Time', 'When time runs out, a finished move counts. Otherwise your tiles come back and you draw one.'],
       ['Points', 'Everyone else loses what is left on their rack, 30 for a joker, and the winner gets the total. When the pile is empty and nobody can play, the lowest rack wins.'],
+      ['Matches', 'A best of 3, 5 or 7 plays every game and adds up the points. The highest total wins, whoever won the most games.'],
     ],
   },
 };

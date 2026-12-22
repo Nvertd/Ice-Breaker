@@ -276,6 +276,49 @@ test('full games between people, for 2 to 6 players', () => {
   }
 });
 
+test('a match plays every game and adds up the points', () => {
+  const X = table(3), { room } = X, finish = () => {
+    for (let i = 0; room.game.phase !== 'over'; i++) {
+      assert.ok(i < 3000);
+      if (room.game.phase === 'shown') X.tick(); else X.say(room.game.turn, think(room.game, PRESETS[4]).move);
+    }
+  };
+  X.say(1, { t: 'length', length: 3 });
+  X.say(0, { t: 'length', length: 4 });
+  assert.equal(room.length, 1, 'only the host, only real lengths');
+  X.say(0, { t: 'length', length: 3 });
+  const sums = {}, starts = [];
+  for (let n = 1; n <= 3; n++) {
+    X.say(0, { t: 'start' });
+    starts.push(room.game.turn);
+    assert.equal(room.match.games.length, n - 1);
+    finish();
+    room.game.seats.forEach((s, i) => { sums[s.id] = (sums[s.id] ?? 0) + room.game.points[i]; });
+    assert.equal(X.last(1).match.games.length, n);
+    if (n === 1) { // someone leaves between two games and is waited for
+      room.offline(K(2));
+      assert.equal(room.join(K(9), { name: 'New' }), 'playing');
+      X.say(0, { t: 'start' });
+      assert.deepEqual([room.game.seats.length, room.paused, room.match.games.length], [3, true, 1]);
+      starts.push(room.game.turn);
+      room.join(K(2), { name: 'P2' });
+      assert.equal(room.paused, false);
+      const again = new Room({ send() {}, save() {}, later: () => () => {}, bots: BOTS }, JSON.parse(X.box.saved));
+      assert.deepEqual([again.match, again.length], [room.match, 3], 'survives a restart');
+      finish();
+      room.game.seats.forEach((s, i) => { sums[s.id] += room.game.points[i]; });
+      n++;
+    }
+  }
+  assert.equal(room.playing, false);
+  assert.deepEqual(Object.fromEntries(room.players.map(p => [p.id, room.match.games.reduce((a, g) => a + g[p.id], 0)])), sums);
+  assert.equal(new Set(starts).size, 3, 'everyone starts once');
+  X.say(0, { t: 'start' });
+  assert.equal(room.match.games.length, 0, 'a new match');
+  X.say(0, { t: 'lobby' });
+  assert.deepEqual([room.match, room.length], [null, 3]);
+});
+
 for (const level of [1, 2, 3, 4, 5]) test(`one person and bots play full games at level ${level}`, () => {
   for (const n of [2, 3, 5]) {
     const X = table(1), { room } = X;

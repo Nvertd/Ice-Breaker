@@ -11,6 +11,9 @@ const STEP_MS = [0, 1100, 900, 700, 580, 480], LONG_MS = 7000;
 // Seconds a player has for a turn, or null for no limit.
 export const CLOCKS = [null, 60, 120, 180];
 
+// Games in a match. All of them are played, and the most points in total win.
+export const LENGTHS = [1, 3, 5, 7];
+
 export const NAME_MAX = 12;
 // English letters and digits only.
 export const cleanName = s => (typeof s === 'string' ? s.replace(/[^A-Za-z0-9]/g, '').slice(0, NAME_MAX) : '');
@@ -33,6 +36,8 @@ export class Room {
     this.first = data?.first ?? null; // who started the last game
     this.pick = data?.pick ?? null; // player id the host chose to go first, or null for random
     this.clock = data?.clock === undefined ? 120 : data.clock; // seconds for each turn, or null
+    this.length = data?.length ?? 1; // games in the next match
+    this.match = data?.match ?? null; // { of, games: [{ player id: points }] }, or null for single games
     this.traits = data?.traits ?? { ...PRESETS[3], pace: PACE }; // how the bots play
     this.minds = data?.minds ?? {}; // what each bot carries through a game
     this.plan = data?.plan ?? null; // the rest of a bot's turn: { no, round, ms, steps, move }
@@ -45,8 +50,8 @@ export class Room {
   }
 
   toJSON() {
-    const { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, plan, debug, lines, began, step: steps } = this;
-    return { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, plan, debug, lines, began, steps };
+    const { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, lines, began, step: steps } = this;
+    return { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, lines, began, steps };
   }
 
   // Debug mode only. Players appear as p1, p2... and never by name.
@@ -141,16 +146,18 @@ export class Room {
         break;
       case 'start': {
         if (!isHost || (g && g.phase !== 'over')) return;
-        const here = this.players.filter(x => x.online);
+        // Within a match everyone keeps their seat: whoever is away is waited for.
+        const going = !!g && this.playing, here = going ? this.players : this.players.filter(x => x.online);
         if (here.length < MIN_PLAYERS) return;
         this.players = here;
+        if (!going) this.match = this.length > 1 ? { of: this.length, games: [] } : null;
         // From the room the host's choice counts. Rematches move on to the next player.
         const ids = here.map(x => x.id), chosen = ids.indexOf(this.pick), last = ids.indexOf(this.first);
         const start = g && last >= 0 ? (last + 1) % ids.length : !g && chosen >= 0 ? chosen : Math.floor(Math.random() * ids.length);
         this.first = ids[start];
         this.game = newGame(ids, start, this.nextNo++);
         this.minds = Object.fromEntries(here.filter(x => x.bot).map(x => [x.id, this.bots.newMind(x.style)]));
-        this.log(`start ${ids.join(' ')} first=${this.first} clock=${this.clock ?? 'off'} bots=${here.filter(x => x.bot).map(x => x.id).join(' ') || 'none'} level=${levelOf(this.traits) ?? JSON.stringify(this.traits)}`);
+        this.log(`start ${ids.join(' ')} first=${this.first} clock=${this.clock ?? 'off'} game=${this.match ? this.match.games.length + 1 : 1}/${this.match?.of ?? 1} bots=${here.filter(x => x.bot).map(x => x.id).join(' ') || 'none'} level=${levelOf(this.traits) ?? JSON.stringify(this.traits)}`);
         this.moved();
         break;
       }
@@ -161,6 +168,10 @@ export class Room {
       case 'clock':
         if (!isHost || g || !CLOCKS.includes(msg.clock)) return;
         this.clock = msg.clock;
+        break;
+      case 'length':
+        if (!isHost || g || !LENGTHS.includes(msg.length)) return;
+        this.length = msg.length;
         break;
       case 'bot': {
         if (!isHost || g || !this.bots || this.players.length >= MAX_PLAYERS) return;
@@ -182,7 +193,7 @@ export class Room {
       case 'lobby':
         if (!isHost || !g) return;
         this.log(g.phase === 'over' ? 'back to room' : 'game ended by host');
-        this.game = null;
+        this.game = this.match = null;
         this.moved();
         for (const x of this.people) if (x !== p) this.send(x.key, { t: 'notice', code: g.phase === 'over' ? 'back' : 'ended', name: p.name });
         break;
@@ -217,11 +228,19 @@ export class Room {
     return msg.t === 'play' ? play(g, id, msg.table, msg.spots) : draw(g, id);
   }
 
+  // Are there games of this match still to come?
+  get playing() { return !!this.match && this.match.games.length < this.match.of; }
+
   // Changes with every step of every game.
   get step() { return this.steps ??= 1; }
   moved() {
     this.steps = this.step + 1;
-    if (this.game) this.game.endsAt = this.game.left = null;
+    const g = this.game;
+    if (g) g.endsAt = g.left = null;
+    if (g?.phase === 'over' && this.match && !g.counted) {
+      g.counted = true;
+      this.match.games.push(Object.fromEntries(g.seats.map((s, i) => [s.id, g.points[i]])));
+    }
     this.schedule();
   }
   // Steps that play by themselves: a move shown for a moment, a bot's turn, time running out.
@@ -282,7 +301,7 @@ export class Room {
     const players = this.players.map(({ id, name, online, bot }) => ({ id, name, online, bot }));
     for (const p of this.people) {
       if (p.key === except) continue;
-      this.send(p.key, { t: 'state', you: p.id, host: this.host?.id, debug: this.debug, clock: this.clock, traits: this.traits, step: this.step, players, pick: this.players.some(x => x.id === this.pick) ? this.pick : null, game: this.game && this.view(p.id) });
+      this.send(p.key, { t: 'state', you: p.id, host: this.host?.id, debug: this.debug, clock: this.clock, length: this.length, match: this.match, traits: this.traits, step: this.step, players, pick: this.players.some(x => x.id === this.pick) ? this.pick : null, game: this.game && this.view(p.id) });
     }
   }
 

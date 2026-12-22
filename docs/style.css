@@ -289,6 +289,19 @@ dialog:focus { outline: none; }
 .options { display: grid; gap: 10px; }
 .option { display: flex; align-items: center; gap: 12px; min-height: 52px; background: var(--raise); }
 .option:hover { background: var(--line); }
+/* The points of a match. */
+.matchtag { margin-right: auto; font-variant-numeric: lining-nums; }
+.after { display: grid; gap: 6px; width: 100%; border-top: 1px solid var(--line); padding-top: 12px; }
+.standings { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: lining-nums tabular-nums; }
+.standings th, .standings td { padding: 4px 0 4px 10px; text-align: right; white-space: nowrap; }
+.standings thead th { color: var(--muted); font-size: .8125rem; }
+.standings th:first-child { width: 99%; padding-left: 0; }
+.standings td { color: var(--muted); }
+.standings .up { color: var(--ink); font-weight: 700; }
+.standings .sum { color: var(--ink); font-size: 1rem; font-weight: 800; }
+.standings .avatar { --s: 24px; }
+.standings .pname { overflow: hidden; text-overflow: ellipsis; }
+
 /* A border that drains until the window closes by itself. */
 .countdown { position: absolute; inset: 0; pointer-events: none; }
 .countdown svg { display: block; width: 100%; height: 100%; }
@@ -344,6 +357,14 @@ dialog dt { font-weight: 800; }
   .status small { font-size: .75rem; max-width: 210px; }
   .result { padding: 22px 16px 12px; }
   .won { gap: 14px; }
+  .standings th, .standings td { padding: 3px 0 3px 5px; font-size: .75rem; }
+  .standings .sum { font-size: .875rem; }
+  .standings .wperson { gap: 5px; }
+  .standings .pname { max-width: 76px; }
+  .standings tr:has(> :nth-child(8)) .pname { max-width: 34px; }
+  .ofmatch .result { gap: 12px; }
+  .ofmatch .loser .minis { --tw: 15px; gap: 2px; }
+  .ofmatch .losers { gap: 5px; }
   .won .minis { --tw: 28px; }
   .loser .wperson { width: 96px; }
   .qr { width: 124px; }
