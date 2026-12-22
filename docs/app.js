@@ -3,6 +3,7 @@ import { TRAITS, PRESETS, levelOf } from './traits.js';
 import { connect, playersHere, trace, VERSION } from './net.js';
 import { sortRack } from './solver.js';
 import { t, fill } from './strings.js';
+import { CHANGES } from './changes.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
 import { cleanName, NAME_MAX, CLOCKS, readTime, LENGTHS } from './room.js';
@@ -169,6 +170,11 @@ function dialog(...kids) {
   d.focus({ preventScroll: true }); // otherwise the browser jumps to the first button, often at the bottom
   d.scrollTop = 0;
   return d;
+}
+function changeLog() {
+  const day = date => new Date(date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric' });
+  dialog(el('h2', {}, t('changeLog')), el('dl.changes', {}, CHANGES.map(([date, list]) => el('div', {}, el('dt', {}, day(date)), el('dd', {}, el('ul', {}, list.map(text => el('li', {}, text))))))),
+    close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
 }
 function editProfile() {
   const draft = { ...me };
@@ -436,7 +442,7 @@ function home(error) {
     err.textContent = t('err_code');
     err.hidden = false;
   };
-  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, themeButton()), el('div.homebox.split', {},
+  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, themeButton()), el('.corner.low', {}, el('button.link', { type: 'button', onclick: changeLog }, t('changeLog'))), el('div.homebox.split', {},
     el('.brand', {}, el('.fan', { ariaHidden: 'true' }, [6, 200, 19].map(id => tileEl(id))), el('h1', {}, t('title')), credit(), el('p', {}, t('tagline'))),
     el('.setup', {}, profileFields(draft), err,
     el('.actions', {},

@@ -51,7 +51,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .avatar { --s: 52px; width: var(--s); height: var(--s); border-radius: 50%; flex: none; display: grid; place-items: center; overflow: hidden; font-weight: 800; font-size: calc(var(--s) * .4); color: #fff; background: var(--ink) center / cover; }
 
 /* ---- Home and lobby ---- */
-.home { min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; }
+.home { position: relative; min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; }
 .homebox { width: min(100%, 380px); display: grid; gap: 28px; }
 .brand { display: grid; gap: 10px; }
 .me { display: flex; gap: 14px; align-items: center; }
@@ -126,6 +126,9 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .segment .icon svg, .choice .icon svg { width: 18px; height: 18px; }
 
 .corner { position: absolute; top: 8px; right: 16px; display: flex; }
+.corner.low { top: auto; bottom: 8px; }
+.home:has(> .low) { padding-block: 60px; }
+.changes ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 18px; }
 .corner.left { right: auto; left: 16px; }
 .lobby .corner.left svg { transform: scaleX(-1); } /* the arrow points out of the room */
 .lobby { padding-top: 64px; } /* keep the QR code clear of the corner buttons */

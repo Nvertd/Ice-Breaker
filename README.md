@@ -23,6 +23,7 @@ Durable Object per room deals the tiles and checks every move.
 | `docs/net.js` | Connection to the server |
 | `docs/app.js`, `docs/style.css` | Interface |
 | `docs/strings.js` | All text |
+| `docs/changes.js` | The change log on the home page. Add an entry for changes players will notice |
 | `docs/traits.js` | The bots' traits, and the five levels made from them |
 | `docs/solver.js` | Finds the best rearrangement of the table, and sorts racks |
 | `worker/bot.js` | The bots: what they overlook, and their habits |
