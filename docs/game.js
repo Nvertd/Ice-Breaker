@@ -241,10 +241,75 @@ export function layout(table, spots, next) {
   next.forEach((s, i) => { if (stays[i]) lay(cells, s, out[i] = old.get(s[0])); });
   next.forEach((s, i) => {
     if (stays[i]) return;
-    const k = s.findIndex(id => old.has(id)), want = k < 0 ? 0 : Math.max(0, old.get(s[k]) - Math.min(k, old.get(s[k]) % SIDE));
+    // Where most of its tiles can stay.
+    const starts = s.flatMap((id, k) => (old.has(id) ? [old.get(id) - Math.min(k, old.get(id) % SIDE)] : [])), votes = c => starts.filter(x => x === c).length;
+    const want = starts.reduce((a, c) => (votes(c) > votes(a) ? c : a), starts[0] ?? 0);
     lay(cells, s, out[i] = freeSpot(cells, s.length, want));
   });
   return out;
+}
+
+// Splits the way to a new table into moves that are easy to follow: each takes one tile, or some that
+// lie together and stay together. Returns the new { table, spots } and the tables on the way there.
+export function stepsTo(table, spots, next) {
+  const from = new Map([...toCells(table, spots)].map(([c, id]) => [id, c])), home = new Map(table.flatMap((s, i) => s.map(id => [id, i])));
+  // Two tiles with the same face are worth the same, so each goes where more of its old neighbors are.
+  next = next.map(s => [...s]);
+  const near = (s, id) => s.filter(x => x !== id && home.has(id) && home.get(x) === home.get(id)).length;
+  const seats = new Map(next.flatMap(s => s.map(id => [id, s])));
+  for (const a of seats.keys()) for (const b of [a + 52, a + 104]) {
+    const A = seats.get(a), B = seats.get(b);
+    if (isJoker(a) || isJoker(b) || !B || A === B || near(A, b) + near(B, a) <= near(A, a) + near(B, b)) continue;
+    A[A.indexOf(a)] = b;
+    B[B.indexOf(b)] = a;
+    seats.set(a, B).set(b, A);
+  }
+  const goal = next.map(s => {
+    const tiles = inOrder(s) ? [...s] : readSet(s).tiles, kept = tiles.filter(id => from.has(id)).sort((a, b) => from.get(a) - from.get(b));
+    const group = [...kept, ...tiles.filter(id => !from.has(id))]; // a group grows at its end, so nothing has to shift
+    return tiles.length < 5 && new Set(tiles.filter(id => !isJoker(id)).map(num)).size === 1 && inOrder(group) ? group : tiles;
+  });
+  const ends = layout(table, spots, goal), to = new Map([...toCells(goal, ends)].map(([c, id]) => [id, c]));
+  let units = [];
+  goal.forEach((s, set) => s.forEach((id, k) => {
+    if (from.get(id) === to.get(id)) return;
+    const last = units.at(-1), before = s[k - 1];
+    const along = last?.ids.at(-1) === before && home.get(id) === home.get(before) && (!home.has(id) || from.get(id) === from.get(before) + 1);
+    if (k && along) last.ids.push(id); else units.push({ set, ids: [id], rack: !home.has(id) });
+  }));
+  const now = new Map(from), side = new Map(goal.flatMap((s, i) => s.map(id => [id, i]))), unit = new Map(units.flatMap(u => u.ids.map(id => [id, u])));
+  const joined = (a, b) => (side.get(a) === side.get(b) && now.get(a) === to.get(a) && now.get(b) === to.get(b)) || (unit.has(a) && unit.get(a) === unit.get(b))
+    || (home.has(a) && home.get(a) === home.get(b) && now.get(a) === from.get(a) && now.get(b) === from.get(b));
+  const steps = [];
+  const move = (u, at) => {
+    u.ids.forEach((id, k) => now.set(id, at + k));
+    const out = { table: [], spots: [] };
+    let last = null;
+    for (const [id, c] of [...now].sort((a, b) => a[1] - b[1])) {
+      if (last && c === last.c + 1 && c % SIDE && joined(last.id, id)) out.table.at(-1).push(id);
+      else { out.table.push([id]); out.spots.push(c); }
+      last = { id, c };
+    }
+    steps.push(out);
+  };
+  let set = -1;
+  while (units.length) {
+    const cells = new Map([...now].map(([id, c]) => [c, id])), blocks = u => u.ids.map(id => cells.get(to.get(id))).filter(id => id !== undefined && !u.ids.includes(id));
+    const open = units.filter(u => !blocks(u).length);
+    // One set after the other, and tiles from the table before those from the rack.
+    const u = open.sort((a, b) => (b.set === set) - (a.set === set) || a.rack - b.rack)[0];
+    if (u) {
+      move(u, to.get(u.ids[0]));
+      set = u.set;
+      units = units.filter(x => x !== u);
+    } else { // all in each other's way: one of them steps aside
+      const aside = unit.get(units.flatMap(blocks)[0]), taken = new Map([...cells, ...toCells(goal, ends)]);
+      const at = aside && freeSpot(taken, aside.ids.length, now.get(aside.ids[0]));
+      if (at === undefined || at === null) break;
+      move(aside, at);
+    }
+  }
+  return { table: goal, spots: ends, steps: steps.slice(0, -1) };
 }
 
 // Moves tiles by hand. to: { cell } for the place of the first one, { set } to join the set at that index, or null

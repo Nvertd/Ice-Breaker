@@ -630,7 +630,7 @@ function place(ids, to) {
 
 // ---- Dragging and tapping ----
 // A tap picks a tile up or, on a place on the table, puts the picked tiles there. Moving further
-// drags. Shift-click, or press and hold on a touch screen, picks up the whole chain.
+// drags. Shift-click, or press and hold, picks up the whole chain.
 const HOLD_MS = 380;
 let held = null; // { id, ids, x, y, ghost }
 function grab(e) {
@@ -642,7 +642,7 @@ function grab(e) {
   addEventListener('pointercancel', drop);
   if (id === undefined) return;
   if (e.shiftKey) { e.preventDefault(); takeChain(id); }
-  else if (e.pointerType !== 'mouse') held.wait = setTimeout(() => { takeChain(id); navigator.vibrate?.(12); }, HOLD_MS);
+  else held.wait = setTimeout(() => { takeChain(id); navigator.vibrate?.(12); }, HOLD_MS);
 }
 function takeChain(id) {
   const T = table, { table: sets, spots } = shown(), at = sets.findIndex(s => s.includes(id));

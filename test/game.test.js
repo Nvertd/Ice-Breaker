@@ -193,6 +193,29 @@ test('sorting a rack sets complete sets apart', () => {
   }
 });
 
+test('a bot turn splits into moves of one piece each', () => {
+  for (let n = 0; n < 25; n++) {
+    const ids = ['a', 'b', 'c'], g = G.newGame(ids, 0), traits = { ...PRESETS[n % 5 + 1], pace: 3 };
+    for (let turn = 0; turn < 60 && g.phase !== 'over'; turn++) {
+      const seat = g.seats[g.turn], { move } = think(g, traits, newMind());
+      if (move.t === 'draw') G.draw(g, seat.id);
+      else {
+        const plan = G.stepsTo(g.table, g.spots, move.table);
+        let was = G.toCells(g.table, g.spots);
+        for (const s of [...plan.steps, plan]) {
+          assert.ok(G.fits(s.table, s.spots) && G.belongs(g.table, seat.rack, s.table));
+          const now = G.toCells(s.table, s.spots), old = new Map([...was].map(([c, id]) => [id, c])), moved = [...now].filter(([c, id]) => old.get(id) !== c).map(([c]) => c).sort((a, b) => a - b);
+          assert.ok(moved.length && moved.at(-1) - moved[0] === moved.length - 1, 'one piece moves');
+          was = now;
+        }
+        assert.ok(G.play(g, seat.id, plan.table, plan.spots));
+        assert.equal(picture(g), picture(plan));
+      }
+      if (g.phase === 'shown') G.nextTurn(g);
+    }
+  }
+});
+
 const K = i => 'key-0123456789abcdef-' + i, BOTS = { think, newMind, STYLES };
 function table(n, extra = {}) {
   const box = {}, jobs = new Set();

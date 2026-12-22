@@ -31,13 +31,14 @@ function company(id, rack) {
 export function think(g, traits, mind = newMind()) {
   const T = traits, whole = T.reach === TRAITS.reach[1], seat = g.seats[g.turn], { rack } = seat, copies = copiesFor(g.seats.length), habit = Math.random() * 100 < T.habit ? mind.style : null;
   const rivals = Math.min(...g.seats.filter(s => s !== seat).map(s => s.rack.length));
-  const pause = (tiles, sets) => Math.round(PACE[T.pace ?? 3] * (900 + Math.random() * 700 + Math.min(2600, tiles * 220 + sets * 350) + (tiles ? 0 : Math.random() * 900)));
-  const none = { move: { t: 'draw' }, ms: pause(0, 0) };
+  // The time to think. Laying the tiles takes time of its own (docs/room.js).
+  const pause = sets => Math.round(PACE[T.pace ?? 3] * (800 + Math.random() * 600 + (sets ? Math.min(900, sets * 200) : Math.random() * 900)));
+  const none = { move: { t: 'draw' }, ms: pause(0) };
   const lay = table => {
-    const { why, used } = check(g.table, seat, table);
+    const { why } = check(g.table, seat, table);
     if (why) return none;
     const before = new Set(g.table.map(s => [...s].sort().join()));
-    return { move: { t: 'play', table }, ms: pause(used.length, table.filter(s => !before.has([...s].sort().join())).length) };
+    return { move: { t: 'play', table }, ms: pause(table.filter(s => !before.has([...s].sort().join())).length) };
   };
   // A tile that is overlooked stays overlooked for the whole turn. Short racks are easy to read.
   const spot = rack.length < 5 ? (1 + T.notice / 100) / 2 : T.notice / 100;

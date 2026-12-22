@@ -1,10 +1,13 @@
 // The referee: one Room per game code, run by the Cloudflare Durable Object.
-import { layout, newGame, draft, play, draw, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
+import { layout, newGame, draft, play, draw, stepsTo, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
 import { PACE, PRESETS, levelOf, validTrait } from './traits.js';
 import { randomName } from './names.js';
 
 // How long a finished move stays on screen before the next turn: tiles laid down, or one drawn.
 export const PLAYED_MS = 1100, DREW_MS = 550;
+// A bot's turn is shown one move at a time. By its speed: how long each stays before the next. Long
+// turns go faster, but never so fast that they cannot be followed (a tile flies for 420 ms).
+const STEP_MS = [0, 1100, 900, 700, 580, 480], LONG_MS = 7000;
 // Seconds a player has for a turn, or null for no limit.
 export const CLOCKS = [null, 60, 120, 180];
 
@@ -32,6 +35,7 @@ export class Room {
     this.clock = data?.clock === undefined ? 120 : data.clock; // seconds for each turn, or null
     this.traits = data?.traits ?? { ...PRESETS[3], pace: PACE }; // how the bots play
     this.minds = data?.minds ?? {}; // what each bot carries through a game
+    this.plan = data?.plan ?? null; // the rest of a bot's turn: { no, round, ms, steps, move }
     this.debug = data?.debug ?? false;
     this.lines = data?.lines ?? [];
     this.began = data?.began ?? Date.now();
@@ -41,8 +45,8 @@ export class Room {
   }
 
   toJSON() {
-    const { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, debug, lines, began, step: steps } = this;
-    return { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, debug, lines, began, steps };
+    const { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, plan, debug, lines, began, step: steps } = this;
+    return { players, owner, game, nextId, nextNo, first, pick, clock, traits, minds, plan, debug, lines, began, steps };
   }
 
   // Debug mode only. Players appear as p1, p2... and never by name.
@@ -249,13 +253,24 @@ export class Room {
     }];
   }
 
-  // A bot decides at once and moves after a human pause.
+  // A bot decides at once, moves after a human pause, and lays its tiles one move at a time.
   botMove(g) {
     if (g?.phase !== 'play') return null;
     const { id } = g.seats[g.turn];
     if (!this.bots || !this.players.find(p => p.id === id)?.bot) return null;
-    const { move, ms } = this.bots.think(g, this.traits, this.minds[id]);
-    return [ms, () => {
+    let wait = this.plan?.ms;
+    if (this.plan?.no !== g.no || this.plan.round !== g.round) {
+      const { move, ms } = this.bots.think(g, this.traits, this.minds[id]);
+      const { steps = [], ...to } = move.t === 'play' ? stepsTo(g.table, g.spots, move.table) : {};
+      const pace = STEP_MS[this.traits.pace ?? PACE];
+      this.plan = { no: g.no, round: g.round, ms: Math.max(Math.min(pace, STEP_MS[5]), Math.min(pace, LONG_MS / (steps.length + 1))), steps, move: { ...move, ...to } };
+      wait = ms;
+    }
+    const { steps, move } = this.plan;
+    return [wait, () => {
+      const next = steps.shift();
+      if (next && draft(g, id, next.table, next.spots)) return;
+      this.plan = null;
       const done = this.act(g, id, move) ? move : { t: 'draw' };
       if (done !== move) draw(g, id); // never leave the table waiting
       this.record(id, done);
