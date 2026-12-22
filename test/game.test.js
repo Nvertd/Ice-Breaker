@@ -111,7 +111,12 @@ test('moving tiles on the grid', () => {
   };
   const t = grid('r1 r2 r3 . b7 b8 b9');
   is(t, 'r4', { cell: 28 }, grid('r1 r2 r3 . b7 b8 b9', 'r4'));
-  is(t, 'r4', { cell: 3 }, grid('r1 r2 r3 r4 b7 b8 b9'), 2);
+  is(t, 'r4', { cell: 3 }, grid('r1 r2 r3 r4 . b7 b8 b9'), 2);
+  is(t, 'g9', { cell: 3 }, grid('r1 r2 r3 . g9 . b7 b8 b9'), 3);
+  is(grid('. r1 r2 r3 . b7 b8 b9'), 'g4 g5 g6', { cell: 8 }, grid('r1 r2 r3 . b7 b8 b9 . g4 g5 g6'));
+  is(grid('. . . . . . . . . . . r1 r2 r3'), 'g9', { cell: 10 }, grid('. . . . . . . . . g9 . r1 r2 r3'));
+  is(grid('r1 r2 r3 . . b4 g4 m4'), 'r4', { cell: 4 }, grid('r1 r2 r3 . r4 b4 g4 m4'), 2);
+  is(grid('r1 r2 r3 . b7 b8 b9'), 'r4', { set: 0 }, grid('r1 r2 r3 r4 . b7 b8 b9'), 2);
   is(t, 'b7 b8 b9', { cell: 30 }, grid('r1 r2 r3', '. . b7 b8 b9'));
   is(grid('. r2 r3 r4'), 'r1', { cell: 4 }, grid('. r1 r2 r3 r4'));
   is(grid('r5 r6 r7'), 'J', { cell: 28 }, grid('r5 r6 r7', 'J'));
@@ -119,7 +124,7 @@ test('moving tiles on the grid', () => {
   is(grid('. . r5 r6 r7'), 'r4', { set: 0 }, grid('. r4 r5 r6 r7'));
   is(t, 'r2', null, grid('r1 . r3 . b7 b8 b9'), 3);
   assert.deepEqual(G.moveTiles(grid('r1 r2 r3 r4 r5'), S("r3'"), { set: 0 }).table.map(s => s.length), [3, 3]);
-  is(grid('.'.repeat(13).split('').join(' ') + ' r1'), 'r2 r3', { cell: 12 }, grid('. . . . . . . . . . r2 r3 . r1'));
+  is(grid('.'.repeat(13).split('').join(' ') + ' r1'), 'r2 r3', { cell: 12 }, grid('. . . . . . . . . . . r1 r2 r3'));
   for (let i = 0; i < 1500; i++) { // no tile is ever lost, doubled or put across an edge
     const tiles = G.deck(4).sort(() => Math.random() - .5).slice(0, 60), table = [];
     while (tiles.length > 3) table.push(tiles.splice(0, 1 + rnd(5)));
@@ -193,6 +198,20 @@ test('sorting a rack sets complete sets apart', () => {
   }
 });
 
+test('different sets never end up touching, and no tile is lost', () => {
+  for (let n = 0; n < 300; n++) {
+    let now = { table: [], spots: [] };
+    const sets = ['r1 r2 r3', 'b4 b5 b6 b7', 'g9 b9 m9', "m1 m2 m3 m4 m5", 'g3 g4 g5', 'r11', "r8 b8 m8"].map(S);
+    for (let i = 0; i < 25; i++) {
+      const ids = sets[rnd(sets.length)], had = new Set([...now.table.flat(), ...ids]);
+      now = G.moveTiles(now, ids, { cell: rnd(14) + 14 * rnd(4) });
+      const cells = G.toCells(now.table, now.spots);
+      assert.ok(G.fits(now.table, now.spots));
+      assert.deepEqual(new Set(cells.values()), had);
+      for (const [c, id] of cells) if (c % 14 < 13 && cells.has(c + 1)) assert.ok(sets.some(s => s.includes(id) && s.includes(cells.get(c + 1))), picture(now));
+    }
+  }
+});
 test('a bot turn splits into moves of one piece each', () => {
   for (let n = 0; n < 25; n++) {
     const ids = ['a', 'b', 'c'], g = G.newGame(ids, 0), traits = { ...PRESETS[n % 5 + 1], pace: 3 };

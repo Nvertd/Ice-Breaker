@@ -312,6 +312,39 @@ export function stepsTo(table, spots, next) {
   return { table: goal, spots: ends, steps: steps.slice(0, -1) };
 }
 
+// Lays tiles at a cell. Neighbors make room, so that one cell stays free between different sets.
+// With join, tiles that go with a neighbor stay next to it.
+function squeeze(cells, ids, at, join) {
+  const row = at - at % SIDE, strips = [];
+  at = Math.min(at % SIDE, SIDE - ids.length);
+  for (let c = 0; c < SIDE; c++) if (cells.has(row + c)) {
+    const last = strips.at(-1);
+    if (last && last.at + last.ids.length === c) last.ids.push(cells.get(row + c)); else strips.push({ at: c, ids: [cells.get(row + c)] });
+  }
+  const left = strips.filter(s => s.at + s.ids.length / 2 < at + ids.length / 2), right = strips.slice(left.length);
+  let it = { at, ids };
+  const L = left.at(-1), R = right[0], near = [L && L.at + L.ids.length >= at && L, R && R.at <= at + ids.length && R];
+  if (join) {
+    const both = [[near[0], near[1]], [near[0], null], [null, near[1]]].filter(([l, r], i) => (l || r) && (i || (l && r)))
+      .map(([l, r]) => ({ l, r, all: [...(l?.ids ?? []), ...ids, ...(r?.ids ?? [])] })).map(x => ({ ...x, set: readSet(x.all) })).filter(x => x.set || links(x.all));
+    const best = both.sort((a, b) => !!b.set - !!a.set || b.all.length - a.all.length)[0];
+    if (best) {
+      if (best.l) left.pop();
+      if (best.r) right.shift();
+      it = { at: best.l ? best.l.at : Math.max(0, best.r.at - ids.length), ids: links(best.all) ? best.all : best.set.tiles };
+    }
+  }
+  const room = list => list.reduce((a, s) => a + s.ids.length + 1, 0), most = SIDE - room(right) - it.ids.length;
+  if (room(left) > most) return lay(cells, ids, freeSpot(cells, ids.length, row + at)); // this row is too full
+  it.at = Math.min(most, Math.max(room(left), it.at));
+  let edge = it.at;
+  for (const s of left.reverse()) edge = s.at = Math.min(s.at, edge - 1 - s.ids.length);
+  edge = it.at + it.ids.length;
+  for (const s of right) edge = (s.at = Math.max(s.at, edge + 1)) + s.ids.length;
+  for (let c = 0; c < SIDE; c++) cells.delete(row + c);
+  for (const s of [...left, it, ...right]) lay(cells, s.ids, row + s.at);
+}
+
 // Moves tiles by hand. to: { cell } for the place of the first one, { set } to join the set at that index, or null
 // to take them off the table. Returns the new { table, spots }.
 export function moveTiles({ table, spots }, ids, to) {
@@ -322,23 +355,23 @@ export function moveTiles({ table, spots }, ids, to) {
     for (const id of rest) cells.delete(was.get(id));
     for (const part of arrange([...rest, ...ids]).flatMap(pieces)) { // what was there before moves as little as possible
       const k = part.findIndex(id => rest.includes(id)), at = k < 0 ? spots[to.set] : was.get(part[k]);
-      lay(cells, part, freeSpot(cells, part.length, at - Math.min(Math.max(k, 0), at % SIDE)));
+      squeeze(cells, part, at - Math.min(Math.max(k, 0), at % SIDE));
     }
   } else if (to) for (const part of pieces(ids)) {
-    const at = Math.min(to.cell, (half(to.cell) + 1) * SIDE - part.length);
-    lay(cells, part, part.every((_, k) => !cells.has(at + k)) ? at : freeSpot(cells, part.length, to.cell));
+    squeeze(cells, part, to.cell, true);
   }
   return fromCells(cells);
 }
+// Do these tiles go together as they lie: a set, or the start of one?
+function links(ids) {
+  const real = ids.filter(x => !isJoker(x));
+  if (real.length < 2) return true;
+  if (ids.length < 5 && real.every(x => num(x) === num(real[0])) && new Set(real.map(col)).size === real.length) return true;
+  const start = num(real[0]) - ids.indexOf(real[0]);
+  return start > 0 && start + ids.length <= 14 && ids.every((x, i) => isJoker(x) || (col(x) === col(real[0]) && num(x) === start + i));
+}
 // The tiles next to one in a row that go with it: a set, or the start of one. Twins in between are skipped if asked.
 export function chain(row, id, twins = false) {
-  const links = ids => {
-    const real = ids.filter(x => !isJoker(x));
-    if (real.length < 2) return true;
-    if (ids.length < 5 && real.every(x => num(x) === num(real[0])) && new Set(real.map(col)).size === real.length) return true;
-    const start = num(real[0]) - ids.indexOf(real[0]);
-    return start > 0 && start + ids.length <= 14 && ids.every((x, i) => isJoker(x) || (col(x) === col(real[0]) && num(x) === start + i));
-  };
   const list = twins ? row.filter((x, i) => x === id || isJoker(x) || !row.some((y, j) => !isJoker(y) && y % 52 === x % 52 && (y === id || (j < i && x % 52 !== id % 52)))) : row;
   const at = list.indexOf(id);
   let best = [id];

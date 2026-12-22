@@ -769,6 +769,7 @@ function drawTiles(T, g, instant) {
     let e = T.tiles.get(id);
     if (!e) T.tiles.set(id, e = tileEl(id, 'button'));
     const chosen = T.sel.has(id);
+    if (!onTable.has(id)) e.removeAttribute('style'); // its old place on the table would push it out of the rack
     e.classList.toggle('chosen', chosen);
     e.ariaPressed = String(chosen);
     // Tiles laid this turn, or by the last player, stand out until the next move.
