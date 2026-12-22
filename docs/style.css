@@ -90,7 +90,7 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .crown svg { width: 18px; height: 18px; }
 .addbot { flex: 1; display: flex; align-items: center; gap: 9px; min-height: 44px; min-width: 0; color: inherit; }
 .addbot:hover { color: var(--ink); }
-.addbot .avatar { color: inherit; font-size: 1.125rem; }
+.addbot .icon { width: 30px; flex: none; }
 .isbot svg { width: 60%; height: 60%; fill: #fff; }
 .isbot .cut { fill: none; stroke: #0009; stroke-width: 2; stroke-linecap: round; }
 .bots { display: grid; gap: 8px; }
