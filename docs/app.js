@@ -471,9 +471,9 @@ function clockPicker(host) {
   const label = n => (n ? [n >= 60 && t('minutes', { n: Math.floor(n / 60) }), n % 60 > 0 && t('seconds', { n: n % 60 })].filter(Boolean).join(' ') : t('noClock'));
   const { clock } = state, send = n => { if (n !== state.clock) net.send({ t: 'clock', clock: n }); };
   if (!host) return el('.first-shown', {}, el('span.muted', {}, t('clock')), el('span.choice', {}, label(clock)));
-  const fillIn = () => {
-    own.unit = clock && clock % 30 === 0 && clock >= 60 ? 'm' : 's';
-    own.field.value = clock ? clock / (own.unit === 'm' ? 60 : 1) : '';
+  const fillIn = (n = clock) => {
+    own.unit = n && n % 30 === 0 && n >= 60 ? 'm' : 's';
+    own.field.value = n ? n / (own.unit === 'm' ? 60 : 1) : '';
   };
   own.field ??= el('input.field', { id: 'own-time', maxLength: 8, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: '90', ariaLabel: t('customTime') });
   if (!own.open && !CLOCKS.includes(clock)) { own.open = true; fillIn(); }
@@ -492,8 +492,15 @@ function clockPicker(host) {
     return seconds;
   };
   const update = () => { const seconds = show(); if (seconds !== null) send(seconds); };
-  own.field.oninput = update;
-  own.field.onkeydown = e => { if (e.key === 'Enter') own.field.blur(); };
+  own.field.oninput = () => {
+    update();
+    if (/^[\d.,\s]+[sm]$/i.test(own.field.value)) own.field.value = own.field.value.slice(0, -1).trim(); // the switch shows it now
+  };
+  own.field.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    if (/[^\d.,\s]/.test(own.field.value) && show() !== null) { fillIn(show()); show(); } // 1:30 becomes a plain number too
+    own.field.blur();
+  };
   show();
   return el('.first-pick', {}, el('p.muted', {}, t('clock')), el('.segment.six', { role: 'group', ariaLabel: t('clock') },
     CLOCKS.map(n => el('button', { type: 'button', ariaPressed: String(!own.open && clock === n), onclick: () => { own.open = false; send(n); lobby(); } }, label(n))),

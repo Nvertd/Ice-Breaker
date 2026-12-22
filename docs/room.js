@@ -16,7 +16,7 @@ const validClock = n => n === null || (Number.isInteger(n) && n >= CLOCK_MIN && 
 // number. Returns { seconds, unit }, with seconds null when it is no time or out of range.
 export function readTime(text, unit) {
   const s = text.trim().toLowerCase().replace(',', '.');
-  const both = s.match(/^(\d+)\s*(?::|m(?:in)?)\s*(\d+)\s*(?:s(?:ec)?)?$/), one = s.match(/^(\d*\.?\d+|\d+\.)\s*(s(?:ec)?|m(?:in)?)?$/);
+  const both = s.match(/^(\d+)\s*(?::(?=\d\d)|m(?:in)?)\s*(\d+)\s*(?:s(?:ec)?)?$/), one = s.match(/^(\d*\.?\d+|\d+\.)\s*(s(?:ec)?|m(?:in)?)?$/);
   if (one?.[2]) unit = one[2][0];
   if (both) unit = 'm';
   const seconds = both ? both[1] * 60 + Number(both[2]) : one ? Math.round(one[1] * (unit === 'm' ? 60 : 1)) : null;

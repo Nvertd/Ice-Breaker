@@ -358,7 +358,7 @@ test('traits: presets, custom mixes, and only the host may change them', () => {
 
 test('the time for a turn, as people type it', () => {
   for (const [text, unit, seconds, reads] of [['90', 's', 90, 's'], ['90s', 'm', 90, 's'], ['2', 'm', 120, 'm'], ['2m', 's', 120, 'm'], ['1.5 M', 's', 90, 'm'], ['1,5', 'm', 90, 'm'], ['1m30s', 's', 90, 'm'], ['1:30', 's', 90, 'm'], ['1m 30', 's', 90, 'm'],
-    ['9', 's', null, 's'], ['31m', 's', null, 'm'], ['', 's', null, 's'], ['abc', 's', null, 's'], ['-20', 's', null, 's'], ['m', 's', null, 's']]) assert.deepEqual(readTime(text, unit), { seconds, unit: reads }, text);
+    ['9', 's', null, 's'], ['1:3', 's', null, 's'], ['31m', 's', null, 'm'], ['', 's', null, 's'], ['abc', 's', null, 's'], ['-20', 's', null, 's'], ['m', 's', null, 's']]) assert.deepEqual(readTime(text, unit), { seconds, unit: reads }, text);
   const X = table(2);
   for (const clock of [5, 1801, 12.5, '60', undefined, NaN]) X.say(0, { t: 'clock', clock });
   X.say(1, { t: 'clock', clock: 30 });
