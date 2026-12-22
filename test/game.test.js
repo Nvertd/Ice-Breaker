@@ -100,21 +100,58 @@ test('time running out', () => {
   assert.deepEqual([g.table.length, g.seats[0].rack.length, g.draft], [1, 3, null]);
 });
 
-test('moving tiles by hand', () => {
-  const show = t => t.map(s => s.join()).join('|'), is = (t, ids, to, want) => assert.equal(show(G.moveTiles(t.map(S), S(ids), to)), show(want.map(S)));
-  is(['r1 r2 r3'], 'r4', 0, ['r1 r2 r3 r4']);
-  is(['r1 r2 r3 r4 r5'], "r3'", 0, ["r1 r2 r3", "r3' r4 r5"]);
-  is(['r1 r2 r3 r4 r5 r6 r7', 'b4 g4 m4'], 'r4', 1, ['r1 r2 r3', 'r5 r6 r7', 'r4 b4 g4 m4']);
-  is(['r1 r2 r3 r4'], 'r4', null, ['r1 r2 r3', 'r4']);
-  is(['r1 r2 r3', 'b9'], 'b9', undefined, ['r1 r2 r3']);
-  is(['r1 r2 r3'], "r1 r2 r3", null, ['r1 r2 r3']);
-  is(['r1 r2 r3'], "r1' r2' r3'", 0, ["r1 r2 r3", "r1' r2' r3'"]);
-  for (let i = 0; i < 3000; i++) { // no tile is ever lost or doubled
-    const tiles = G.deck(4).sort(() => Math.random() - .5).slice(0, 30), table = [];
-    while (tiles.length > 5) table.push(tiles.splice(0, 1 + rnd(5)));
-    const all = table.flat(), ids = all.filter(() => rnd(6) === 0), to = [null, undefined, rnd(table.length)][rnd(3)], out = G.moveTiles(table, ids, to).flat();
-    assert.deepEqual(out.sort((a, b) => a - b), all.filter(x => to !== undefined || !ids.includes(x)).sort((a, b) => a - b));
+// A row of the grid as text: grid('r1 r2 r3 . b7') puts those tiles in the first cells of the first row.
+const grid = (...rows) => G.fromCells(new Map(rows.flatMap((text, r) => text.split(' ').map((x, c) => [r * G.COLS + c, x]).filter(([, x]) => x !== '.').map(([c, x]) => [c, S(x)[0]]))));
+const picture = ({ table, spots }) => [...G.toCells(table, spots)].sort((a, b) => a[0] - b[0]).map(([c, id]) => c + ':' + id).join(' ');
+test('moving tiles on the grid', () => {
+  const is = (from, ids, to, want, sets) => {
+    const got = G.moveTiles(from, S(ids), to);
+    assert.equal(picture(got), picture(want));
+    if (sets) assert.equal(got.table.length, sets);
+  };
+  const t = grid('r1 r2 r3 . b7 b8 b9');
+  is(t, 'r4', { cell: 28 }, grid('r1 r2 r3 . b7 b8 b9', 'r4'));
+  is(t, 'r4', { cell: 3 }, grid('r1 r2 r3 r4 b7 b8 b9'), 2);
+  is(t, 'b7 b8 b9', { cell: 30 }, grid('r1 r2 r3', '. . b7 b8 b9'));
+  is(grid('. r2 r3 r4'), 'r1', { cell: 4 }, grid('. r1 r2 r3 r4'));
+  is(grid('r5 r6 r7'), 'J', { cell: 28 }, grid('r5 r6 r7', 'J'));
+  assert.deepEqual(G.moveTiles(grid('. r5 r6'), S('J'), { cell: 0 }).table, [S('J r5 r6')], 'a joker stays at the end it was put');
+  is(grid('. . r5 r6 r7'), 'r4', { set: 0 }, grid('. r4 r5 r6 r7'));
+  is(t, 'r2', null, grid('r1 . r3 . b7 b8 b9'), 3);
+  assert.deepEqual(G.moveTiles(grid('r1 r2 r3 r4 r5'), S("r3'"), { set: 0 }).table.map(s => s.length), [3, 3]);
+  is(grid('.'.repeat(13).split('').join(' ') + ' r1'), 'r2 r3', { cell: 12 }, grid('. . . . . . . . . . r2 r3 . r1'));
+  for (let i = 0; i < 1500; i++) { // no tile is ever lost, doubled or put across an edge
+    const tiles = G.deck(4).sort(() => Math.random() - .5).slice(0, 60), table = [];
+    while (tiles.length > 3) table.push(tiles.splice(0, 1 + rnd(5)));
+    const from = { table, spots: G.layout([], [], table) }, all = table.flat(), ids = all.filter(() => rnd(12) === 0).slice(0, 14);
+    assert.ok(G.fits(table, from.spots));
+    const to = [null, { cell: rnd(28 * 7) }, { set: rnd(table.length) }][rnd(3)], out = G.moveTiles(from, ids, to);
+    assert.ok(G.fits(out.table, out.spots));
+    assert.deepEqual(out.table.flat().sort((a, b) => a - b), all.filter(x => to || !ids.includes(x)).sort((a, b) => a - b));
   }
+});
+test('chains, tidying up, and places for new sets', () => {
+  const c = (row, id, twins) => G.chain(S(row), S(id)[0], twins);
+  assert.deepEqual(c('r1 r2 r3 b3 g3', 'r1'), S('r1 r2 r3'));
+  assert.deepEqual(c('r1 r2 r3 b3 g3', 'b3'), S('r3 b3 g3'));
+  assert.deepEqual(c('r1 r3 J r5 b9', 'J'), S('r3 J r5'));
+  assert.deepEqual(c("r4 r5 r5' r6", "r5'", true), S("r4 r5' r6"));
+  assert.deepEqual(c('r1 b5 g9', 'b5'), S('b5'));
+  const g = setup(['r4 b9', 'm1'], ['r1 r2 r3', "b7 b8 b9'"]);
+  g.spots = G.layout([], [], g.table);
+  assert.ok(G.draft(g, 'a', g.table, [60, 90]));
+  G.draw(g, 'a');
+  assert.deepEqual(g.spots, [60, 90], 'moved sets stay moved after a draw');
+  G.nextTurn(g); G.nextTurn(g);
+  G.draft(g, 'a', [S('r1 r2'), S('r3'), g.table[1]], [0, 5, 90]);
+  G.draw(g, 'a');
+  assert.deepEqual([g.spots, g.table.length], [[60, 90], 2], 'broken sets go back');
+  G.nextTurn(g); G.nextTurn(g);
+  assert.ok(G.play(g, 'a', [S('r1 r2 r3 r4'), g.table[1]]));
+  assert.deepEqual(g.spots, [60, 90], 'a bot\u2019s longer set stays where it was');
+  assert.equal(G.fits([S('r1 r2 r3')], [12]), false);
+  assert.equal(G.fits([S('r1 r2 r3'), S('b1 b2 b3')], [0, 2]), false);
+  for (const bad of [null, [1.5], [-1], ['0'], [9999], []]) assert.equal(G.fits([S('r1 r2 r3')], bad), false);
 });
 
 // The slow, plain way to find the most tiles that can go down.
@@ -159,7 +196,7 @@ function table(n, extra = {}) {
 }
 const whole = g => {
   const all = [...g.pool, ...g.table.flat(), ...g.seats.flatMap(s => s.rack)];
-  return new Set(all).size === all.length && all.length === G.deck(g.seats.length).length && g.table.every(G.readSet);
+  return new Set(all).size === all.length && all.length === G.deck(g.seats.length).length && g.table.every(G.inOrder) && G.fits(g.table, g.spots);
 };
 
 test('full games between people, for 2 to 6 players', () => {

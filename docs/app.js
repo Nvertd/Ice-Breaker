@@ -1,4 +1,4 @@
-import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, moveTiles } from './game.js';
+import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, moveTiles, arrange, inOrder, sameSets, chain, SIDE, COLS, ROWS, MOST_ROWS } from './game.js';
 import { TRAITS, PRESETS, levelOf } from './traits.js';
 import { connect, playersHere, trace, VERSION } from './net.js';
 import { t, fill } from './strings.js';
@@ -71,17 +71,12 @@ const UNDO = '<path d="M9 5 4 10l5 5M4.5 10H14a5.500 5.500 0 0 1 0 11h-3"/>', RE
 const ROBOT = '<svg viewBox="0 0 24 24"><path d="M11 3h2v4h5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5z"/><path class="cut" d="M9 12v1.500M15 12v1.500M9.500 17h5"/></svg>';
 
 // ---- Tiles -----------------------------------------------------------------
-// Each color has its own shape too, so colors are never the only way to tell tiles apart.
-const SHAPES = {
-  red: '<circle cx="6" cy="6" r="4.200"/>', blue: '<path d="M6 .8 11.200 6 6 11.200.8 6z"/>',
-  green: '<path d="M6 1.200 11.300 10.500H.7z"/>', mono: '<rect x="1.800" y="1.800" width="8.400" height="8.400" rx="1"/>',
-};
 const FLAKE = '<svg viewBox="0 0 24 24"><path d="M12 2v20M3.300 7l17.400 10M20.700 7 3.300 17M12 6.500 9.500 4M12 6.500 14.500 4M12 17.500 9.500 20M12 17.500l2.500 2.500M7.200 9.200 3.800 10M7.200 9.200 6.400 5.800M16.800 14.800l3.400-.8M16.800 14.800l.8 3.400M16.800 9.200l.8-3.400M16.800 9.200l3.400.8M7.200 14.800l-.8 3.400M7.200 14.800 3.800 14"/></svg>';
 const tileName = id => (isJoker(id) ? t('joker') : t('tile', { color: t('color')[COLORS[col(id)]], n: num(id) }));
 function tileEl(id, tag = 'span') {
   const e = el(tag + '.tile.' + (isJoker(id) ? 'joker' : COLORS[col(id)]), { ariaLabel: tileName(id) });
   if (tag === 'button') e.type = 'button'; else e.setAttribute('role', 'img');
-  e.innerHTML = isJoker(id) ? FLAKE : `<b>${num(id)}</b><svg viewBox="0 0 12 12">${SHAPES[COLORS[col(id)]]}</svg>`;
+  e.innerHTML = isJoker(id) ? FLAKE : `<b>${num(id)}</b>`;
   e.tile = id;
   return e;
 }
@@ -563,7 +558,7 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const act = msg => net?.send({ no: state.game.no, step: state.step, ...msg });
 
 function buildTable(g) {
-  const T = { no: g.no, step: null, people: [], tiles: new Map(), sel: new Set(), draft: null, past: [], busy: false, sort: store.get('sort') === 'group' ? 'group' : 'run' };
+  const T = { no: g.no, step: null, people: [], tiles: new Map(), boxes: [], sel: new Set(), draft: null, past: [], busy: false, sort: store.get('sort') === 'group' ? 'group' : 'run' };
   const mineAt = g.seats.findIndex(s => s.id === state.you), n = g.seats.length;
   T.me = mineAt;
   g.seats.forEach((s, i) => {
@@ -580,26 +575,30 @@ function buildTable(g) {
   T.sorter = el('button.btn.square.sorter', { type: 'button', onclick: () => { T.sort = T.sort === 'run' ? 'group' : 'run'; store.set('sort', T.sort); drawTiles(T, state.game); } });
   T.undo = small(UNDO, t('undo'), () => { T.draft = T.past.pop(); T.sel.clear(); shareDraft(); });
   T.reset = small(RESET, t('reset'), () => { T.draft = null; T.past = []; T.sel.clear(); shareDraft(); });
-  T.done = el('button.btn.pass', { type: 'button', onclick: () => finishTurn({ t: 'play', table: T.draft }) }, t('done'));
+  T.done = el('button.btn.pass', { type: 'button', onclick: () => finishTurn({ t: 'play', ...T.draft }) }, t('done'));
   T.rack = el('.rack', { role: 'group', ariaLabel: t('rack') });
   self.append(T.status, el('.tools', {}, T.sorter, T.undo, T.reset, T.pile, T.done), T.rack);
   T.board = el('.board', { role: 'group', ariaLabel: t('table') });
-  T.fresh = el('button.set.fresh', { type: 'button', title: t('newSet'), ariaLabel: t('newSet') }, '+');
+  T.halves = [el('.half'), el('.half')];
+  T.aim = el('.aim', { hidden: true }); // where dragged tiles would land
+  T.grid = el('.grid', {}, T.halves);
+  T.board.append(T.grid);
   const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
   T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), themeButton()),
     el('.others.of' + others.length, {}, others.map(P => P.root)), T.board, self);
   T.view.addEventListener('pointerdown', grab);
+  T.view.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); }); // press and hold is ours
   T.view.addEventListener('click', e => { if (e.detail === 0) tapAt(e.target); }); // keyboard; pointers are handled when they lift
   T.tick = setInterval(() => drawClock(T), 250);
   T.stop = () => { clearInterval(T.tick); clearTimeout(T.asking); drop(); };
   screen(T.view);
   return T;
 }
-addEventListener('resize', () => { if (table) fit(table); });
+addEventListener('resize', () => { if (table) drawTiles(table, state.game, true); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && table) { drop(); if (table.sel.size) { table.sel.clear(); drawTiles(table, state.game); } } });
 
 const canMove = () => table?.mine && !table.busy;
-const shownTable = () => (table.mine ? table.draft : state.game.draft) ?? state.game.table;
+const shown = () => (table.mine && table.draft) || (!table.mine && state.game.draft ? { table: state.game.draft, spots: state.game.draftSpots } : { table: state.game.table, spots: state.game.spots });
 function finishTurn(msg) {
   const T = table;
   if (!canMove()) return;
@@ -610,82 +609,119 @@ function finishTurn(msg) {
   setTimeout(() => { if (table === T && T.busy) { T.busy = false; drawTable(); } }, 3000); // the message was lost
 }
 function shareDraft() {
-  act({ t: 'draft', table: table.draft ?? state.game.table });
+  act({ t: 'draft', ...shown() });
   drawTable();
 }
-// to: the index of a set, null for a new one, undefined for the rack.
+// to: { cell }, { set }, or null for the rack.
 function place(ids, to) {
-  const T = table, g = state.game, before = shownTable(), fixed = new Set(g.table.flat());
-  if (to === undefined) {
+  const T = table, g = state.game, before = shown(), fixed = new Set(g.table.flat());
+  if (!to) {
     if (ids.some(id => fixed.has(id))) toast(t('stays'));
     ids = ids.filter(id => !fixed.has(id));
   }
-  const after = moveTiles(before, ids, to), same = JSON.stringify(after) === JSON.stringify(before);
+  const after = moveTiles(before, ids, to);
   T.sel.clear();
-  if (same) return drawTable();
+  if (JSON.stringify(after) === JSON.stringify(before)) return drawTable();
   T.past.push(T.draft);
   T.draft = after;
   shareDraft();
 }
 
 // ---- Dragging and tapping ----
-// A tap picks a tile up or, on a yellow place, puts the picked tiles there. Moving further drags.
+// A tap picks a tile up or, on a place on the table, puts the picked tiles there. Moving further
+// drags. Shift-click, or press and hold on a touch screen, picks up the whole chain.
+const HOLD_MS = 380;
 let held = null; // { id, ids, x, y, ghost }
-const spotAt = node => {
-  const set = node?.closest?.('.set');
-  if (set) return set === table.fresh ? null : set.at;
-  if (node?.closest?.('.board')) return null;
-  return node?.closest?.('.self') ? undefined : false; // false: nowhere
-};
 function grab(e) {
   if (e.button || held || !canMove() || e.target.closest('.who2, .tools, .top')) return;
-  const tile = e.target.closest('.rack .tile, .board .tile');
-  held = { id: tile?.tile, on: e.target, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+  const id = e.target.closest('.rack .tile, .board .tile')?.tile;
+  held = { id, on: e.target, x: e.clientX, y: e.clientY, pointer: e.pointerId };
   addEventListener('pointermove', drag);
   addEventListener('pointerup', letGo);
   addEventListener('pointercancel', drop);
+  if (id === undefined) return;
+  if (e.shiftKey) { e.preventDefault(); takeChain(id); }
+  else if (e.pointerType !== 'mouse') held.wait = setTimeout(() => { takeChain(id); navigator.vibrate?.(12); }, HOLD_MS);
+}
+function takeChain(id) {
+  const T = table, { table: sets, spots } = shown(), at = sets.findIndex(s => s.includes(id));
+  let row = T.hand;
+  if (at >= 0) { // everything that touches it, also across two sets
+    const cells = new Map(sets.flatMap((s, i) => s.map((x, k) => [spots[i] + k, x])));
+    let from = spots[at] + sets[at].indexOf(id), to = from;
+    while (from % SIDE && cells.has(from - 1)) from--;
+    while ((to + 1) % SIDE && cells.has(to + 1)) to++;
+    row = Array.from({ length: to - from + 1 }, (_, i) => cells.get(from + i));
+  }
+  T.sel = new Set(chain(row, id, at < 0));
+  if (held) held.chain = true;
+  drawTiles(T, state.game);
+}
+// Picked tiles in the order they are laid: as they stand, or as a set if they make one.
+function inHand() {
+  const T = table, now = [...shown().table.flat(), ...T.hand], ids = now.filter(id => T.sel.has(id));
+  return inOrder(ids) || (held?.chain && !ids.some(id => T.hand.includes(id))) ? ids : arrange(ids).flat();
 }
 function drag(e) {
   if (e.pointerId !== held?.pointer || held.id === undefined) return;
-  const T = table;
+  const T = table, { w, h } = T.geo;
   if (!held.ghost) {
     if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 7) return;
-    if (!T.sel.has(held.id)) T.sel.clear();
-    held.ids = T.sel.size ? sorted([...T.sel]) : [held.id];
-    const size = Math.max(T.tiles.get(held.id).offsetWidth, 34);
+    clearTimeout(held.wait);
+    if (!T.sel.has(held.id)) T.sel = new Set([held.id]);
+    held.ids = inHand();
     held.ghost = el('.ghost', {}, held.ids.map(id => tileEl(id)));
-    held.ghost.style.setProperty('--tw', size + 'px');
-    held.lead = held.ids.indexOf(held.id) * (size + 3) + size / 2;
+    held.ghost.style.setProperty('--tw', w + 'px');
+    held.ghost.style.setProperty('--th', h + 'px');
+    held.lead = (held.ids.indexOf(held.id) + .5) * w;
     document.body.append(held.ghost);
-    held.ids.forEach(id => T.sel.add(id));
     drawTiles(T, state.game);
     held.ids.forEach(id => T.tiles.get(id).classList.add('lifted'));
   }
-  const lift = e.pointerType === 'touch' ? 34 : 0; // above the finger, so it can be seen
-  held.ghost.style.transform = `translate(${e.clientX - held.lead}px, ${e.clientY - held.ghost.offsetHeight / 2 - lift}px)`;
-  held.to = target(e.clientX, e.clientY - lift);
-  for (const s of T.board.children) s.classList.toggle('over', held.to === (s === T.fresh ? null : s.at) && held.to !== false);
-}
-// The set under a point, or the closest one if it is only just missed.
-function target(x, y) {
-  const at = spotAt(document.elementFromPoint(x, y));
-  if (at !== null) return at;
-  let best = null, near = 12;
-  for (const s of table.board.querySelectorAll('.set:not(.fresh)')) {
-    const r = s.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-    if (d < near) { near = d; best = s.at; }
+  const lift = e.pointerType === 'mouse' ? 0 : h * .9; // above the finger, so it can be seen
+  const x = e.clientX - held.lead, y = e.clientY - h / 2 - lift;
+  held.ghost.style.transform = `translate(${x}px, ${y}px)`;
+  held.to = target(x + w / 2, y + h / 2, e.clientX, e.clientY - lift);
+  T.view.querySelectorAll('.over').forEach(n => n.classList.remove('over'));
+  T.aim.hidden = true;
+  if (held.to?.set !== undefined) T.boxes[held.to.set].classList.add('over');
+  else if (held.to) {
+    T.aim.hidden = false;
+    put(T, T.aim, Math.min(held.to.cell, held.to.cell - held.to.cell % SIDE + Math.max(0, SIDE - held.ids.length)), Math.min(held.ids.length, SIDE));
   }
-  return best;
+}
+// The cell under a point of the page, or null outside the grid. near allows for a small miss.
+function cellAt(x, y, near = 0) {
+  const T = table, { w, h, rows } = T.geo, clamp = (n, most) => Math.min(most, Math.max(0, Math.floor(n)));
+  const [best] = T.halves.map((node, side) => {
+    const r = node.getBoundingClientRect();
+    return { side, r, off: Math.max(r.left - x, x - r.right, r.top - y, y - r.bottom, 0) };
+  }).sort((a, b) => a.off - b.off);
+  if (best.off <= near) return clamp((y - best.r.top) / h, rows - 1) * COLS + best.side * SIDE + clamp((x - best.r.left) / w, SIDE - 1);
+  return null;
+}
+// Where dragged tiles go: first is the middle of the first one, point the one being held.
+// undefined: nowhere.
+function target(firstX, firstY, x, y) {
+  const T = table, b = T.board.getBoundingClientRect();
+  if (document.elementFromPoint(x, y)?.closest('.self')) return null;
+  if (y < b.top || y > b.bottom) return undefined;
+  const { table: sets, spots } = shown(), under = cellAt(x, y);
+  const set = under === null ? -1 : sets.findIndex((s, i) => under >= spots[i] && under < spots[i] + s.length);
+  // Dropping on a set joins it, unless it is all on the move or only its own tiles come back.
+  if (set >= 0 && !sets[set].every(id => held.ids.includes(id)) && !held.ids.includes(sets[set][under - spots[set]])) return { set };
+  const cell = cellAt(firstX, firstY, T.geo.w * SIDE);
+  return cell === null ? undefined : { cell };
 }
 function letGo(e) {
   if (e.pointerId !== held?.pointer) return;
   const h = held;
-  if (!h.ghost) { drop(); return canMove() && tapAt(h.on); }
+  if (!h.ghost) { drop(); return canMove() && !h.chain && tapAt(h.on, e.clientX, e.clientY); }
   const from = new Map([...h.ghost.children].map(c => [c.tile, c.getBoundingClientRect()]));
   drop();
   if (!canMove()) return;
   table.from = from;
-  if (h.to === false) { table.sel.clear(); return drawTable(); }
+  if (h.to === undefined) { table.sel.clear(); return drawTable(); }
   place(h.ids, h.to);
 }
 function drop() {
@@ -694,18 +730,22 @@ function drop() {
   removeEventListener('pointercancel', drop);
   const h = held;
   held = null;
+  clearTimeout(h?.wait);
   if (!h?.ghost || !table) return;
   h.ghost.remove();
+  table.aim.hidden = true;
   table.view.querySelectorAll('.lifted, .over').forEach(n => n.classList.remove('lifted', 'over'));
 }
-function tapAt(node) {
+function tapAt(node, x, y) {
   const T = table;
   if (!canMove() || node.closest('.who2, .tools, .top, .others')) return;
-  const id = node.closest('.tile')?.tile, set = node.closest('.set'), ids = sorted([...T.sel]);
-  if (ids.length && set && (set.classList.contains('pick') || id === undefined)) return place(ids, set === T.fresh ? null : set.at);
+  const id = node.closest('.tile')?.tile, some = T.sel.size > 0, set = id === undefined ? -1 : shown().table.findIndex(s => s.includes(id));
+  if (some && set >= 0 && T.boxes[set].classList.contains('pick')) return place(inHand(), { set });
   if (id !== undefined) T.sel.has(id) ? T.sel.delete(id) : T.sel.add(id);
-  else if (ids.length && node.closest('.board')) return place(ids, null);
-  else if (ids.length && node.closest('.rack') && ids.some(x => !T.hand.includes(x))) return place(ids, undefined);
+  else if (some && node.closest('.board')) {
+    const cell = cellAt(x, y, 12);
+    if (cell !== null) return place(inHand(), { cell });
+  } else if (some && node.closest('.rack') && [...T.sel].some(i => !T.hand.includes(i))) return place(inHand(), null);
   else T.sel.clear();
   drawTiles(T, state.game);
 }
@@ -716,8 +756,8 @@ const byGroup = (a, b) => isJoker(a) - isJoker(b) || num(a) - num(b) || col(a) -
 const sorted = ids => ids.sort(table.sort === 'run' ? byRun : byGroup);
 const FLIP_MS = 420;
 
-function drawTiles(T, g) {
-  const sets = shownTable(), onTable = new Set(sets.flat()), fixed = new Set(g.table.flat()), seat = g.seats[T.me], quick = still();
+function drawTiles(T, g, instant) {
+  const { table: sets, spots } = shown(), onTable = new Set(sets.flat()), fixed = new Set(g.table.flat()), seat = g.seats[T.me], quick = instant || still();
   const was = new Map();
   if (T.drawn && !quick) for (const [id, e] of T.tiles) if (e.isConnected) was.set(id, e.getBoundingClientRect());
   for (const [id, r] of T.from ?? []) was.set(id, r);
@@ -733,17 +773,18 @@ function drawTiles(T, g) {
     e.classList.toggle('new', onTable.has(id) ? !fixed.has(id) || (g.phase === 'shown' || !T.moved) && !!g.last?.tiles.includes(id) : id === seat.got);
     return e;
   };
+  T.rack.replaceChildren(...T.hand.map(tile));
+  fit(T, spots);
   const ids = [...T.sel];
-  const boxes = sets.map((s, i) => {
-    const e = el('.set' + (readSet(s) ? '' : '.open'), {}, s.map(tile));
-    e.at = i;
-    if (ids.length && !ids.every(id => s.includes(id)) && moveTiles(sets, ids, i).every(x => readSet(x) || sets.some(y => y.length === x.length && y.every(id => x.includes(id))))) e.classList.add('pick');
+  T.boxes = sets.map((s, i) => {
+    const e = el('.set' + (readSet(s) ? '' : '.open'));
+    if (ids.length && !ids.some(id => s.includes(id)) && arrange([...s, ...ids]).every(readSet)) e.classList.add('pick');
+    put(T, e, spots[i], s.length);
     return e;
   });
-  T.fresh.classList.toggle('pick', ids.length > 0);
-  T.board.replaceChildren(...boxes, T.fresh);
-  T.rack.replaceChildren(...T.hand.map(tile));
-  fit(T);
+  sets.forEach((s, i) => s.forEach((id, k) => put(T, tile(id), spots[i] + k)));
+  T.grid.replaceChildren(...T.halves, ...T.boxes, T.aim, ...sets.flat().map(id => T.tiles.get(id)));
+  T.grid.classList.toggle('pick', ids.length > 0);
   if (T.drawn && !quick) {
     const by = T.people[g.last?.by ?? g.turn], pile = T.pile.getBoundingClientRect();
     const mover = g.phase === 'play' && !T.mine && g.draft ? T.people[g.turn] : by;
@@ -761,21 +802,37 @@ function drawTiles(T, g) {
   const byRunNow = T.sort === 'run';
   T.sorter.title = T.sorter.ariaLabel = t(byRunNow ? 'byGroup' : 'byRun');
   T.sorter.replaceChildren(...(byRunNow ? [6, 19] : [6, 7]).map(id => tileEl(id)));
+  if (held?.ghost) held.ids.forEach(id => T.tiles.get(id)?.classList.add('lifted'));
 }
-// The largest tiles that fit without scrolling. Below the smallest size the table scrolls.
-function fit(T) {
-  const phone = innerWidth <= 860, gap = 4, wide = T.rack.clientWidth;
+// Puts something on the grid, some cells wide.
+function put(T, node, cell, wide = 1) {
+  const { w, h, gap, stacked } = T.geo, row = Math.floor(cell / COLS), side = Math.floor(cell / SIDE) % 2, column = cell % SIDE;
+  node.style.left = (stacked ? column : cell % COLS) * w + (stacked ? 0 : side * gap) + 'px';
+  node.style.top = (stacked ? row + side * T.geo.rows : row) * h + (stacked ? side * gap : 0) + 'px';
+  node.style.width = wide * w + 'px';
+  node.style.height = h + 'px';
+}
+const TALL = 1.28; // height of a tile for a width of 1
+// The largest tiles that fit without scrolling, with the halves of the grid side by side or
+// stacked. Below the smallest size the table scrolls.
+function fit(T, spots) {
+  const phone = innerWidth <= 860, space = 4, wide = T.rack.clientWidth;
   let size = phone ? 42 : 46;
-  while (size > (phone ? 30 : 32) && Math.ceil(T.hand.length / Math.floor((wide + gap) / (size + gap))) > (phone ? 3 : 2)) size -= 1;
+  while (size > (phone ? 30 : 32) && Math.ceil(T.hand.length / Math.floor((wide + space) / (size + space))) > (phone ? 3 : 2)) size -= 1;
   T.rack.style.setProperty('--tw', size + 'px');
-  const box = T.board;
-  let low = phone ? 23 : 28, high = phone ? 38 : 46;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    box.style.setProperty('--tw', mid + 'px');
-    if (box.scrollHeight > box.clientHeight + 1) high = mid - 1; else low = mid;
-  }
-  box.style.setProperty('--tw', low + 'px');
+  const rows = Math.min(MOST_ROWS, Math.max(ROWS, ...spots.map(c => Math.floor(c / COLS) + 2)));
+  const box = T.board, pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = box.clientWidth - pad, H = box.clientHeight - pad, gap = phone ? 8 : 16;
+  const beside = Math.min((W - gap) / COLS, H / rows / TALL), below = Math.min(W / SIDE, (H - gap) / rows / 2 / TALL), stacked = below > beside;
+  const w = Math.floor(Math.min(54, Math.max(stacked ? below : beside, Math.min(20, W / SIDE)))), h = Math.floor(w * TALL);
+  T.geo = { w, h, rows, gap, stacked };
+  T.grid.style.setProperty('--tw', w + 'px');
+  T.grid.style.setProperty('--th', h + 'px');
+  T.grid.style.width = (stacked ? SIDE * w : COLS * w + gap) + 'px';
+  T.grid.style.height = (stacked ? 2 * rows * h + gap : rows * h) + 'px';
+  T.halves.forEach((node, side) => {
+    put(T, node, side * SIDE, SIDE);
+    node.style.height = rows * h + 'px';
+  });
 }
 
 function drawClock(T) {
@@ -839,13 +896,14 @@ function drawTable() {
     T.sel.clear();
     T.past = [];
     T.busy = false;
-    T.draft = g.phase === 'play' && g.turn === T.me ? g.draft : null; // a reload finds the tiles where they were
+    T.draft = g.phase === 'play' && g.turn === T.me && g.draft ? { table: g.draft, spots: g.draftSpots } : null; // a reload finds the tiles where they were
   }
   T.waiting = missing.length > 0;
   T.mine = !over && !T.waiting && g.phase === 'play' && g.turn === T.me;
   if (!T.mine) { drop(); T.sel.clear(); }
-  T.check = check(g.table, seat, shownTable());
-  T.moved = !!shownTable() && shownTable() !== g.table && JSON.stringify(shownTable()) !== JSON.stringify(g.table);
+  const now = shown().table;
+  T.check = check(g.table, seat, now);
+  T.moved = !sameSets(now, g.table); // tidying up still leaves the choice to draw
   if (T.got !== state) { // a new message, and not just a redraw
     T.got = state;
     T.left = g.left;
@@ -854,13 +912,13 @@ function drawTable() {
   T.debug.replaceChildren(debugTools() ?? '');
 
   T.people.forEach(P => {
-    const s = g.seats[P.i], out = g.turn === P.i && !P.mine && g.phase === 'play' ? shownTable().flat().length - g.table.flat().length : 0;
+    const s = g.seats[P.i], out = g.turn === P.i && !P.mine && g.phase === 'play' ? now.flat().length - g.table.flat().length : 0;
     paintAvatar(P.avatar, nameOf(P.id), pictureOf(P.id), seedOf(P.id));
     P.name.textContent = nameOf(P.id);
     P.root.classList.toggle('turn', !over && g.turn === P.i);
     P.root.classList.toggle('away', missing.includes(P.id));
     P.frozen.hidden = s.open;
-    const n = P.mine ? s.rack.filter(id => !shownTable().flat().includes(id)).length : s.count - out;
+    const n = P.mine ? s.rack.filter(id => !now.flat().includes(id)).length : s.count - out;
     P.count.textContent = n;
     P.count.title = P.count.ariaLabel = t('tilesLeft', { n });
   });
@@ -870,7 +928,7 @@ function drawTable() {
   T.pile.classList.toggle('pick', free && !T.moved);
   T.done.disabled = !free || !!T.check.why;
   T.undo.disabled = !free || !T.past.length;
-  T.reset.disabled = !free || !T.moved;
+  T.reset.disabled = !free || !T.draft;
   drawTiles(T, g);
   drawClock(T);
 

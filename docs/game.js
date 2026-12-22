@@ -4,7 +4,7 @@
 // A tile is a number. Below 200 it holds its value and color; from 200 on it is a joker.
 // Two tiles with the same value and color still have different numbers.
 export const MIN_PLAYERS = 2, MAX_PLAYERS = 6, RACK = 14, OPENING = 30, JOKER_POINTS = 30;
-export const JOKER = 200, COLORS = ['red', 'blue', 'green', 'mono'];
+export const JOKER = 200, COLORS = ['red', 'blue', 'yellow', 'white'];
 export const isJoker = id => id >= JOKER;
 export const num = id => id % 13 + 1;
 export const col = id => Math.floor(id / 13) % 4;
@@ -51,7 +51,7 @@ export function newGame(ids, start, no = 1) {
   return {
     no, round: 1, turn: start, phase: 'play', // play: someone's turn. shown: their move is on screen. over
     seats: ids.map(id => ({ id, rack: pool.splice(0, RACK), open: false, got: null })),
-    pool, table: [], draft: null, passes: 0, last: null, winner: null, points: null,
+    pool, table: [], spots: [], draft: null, draftSpots: null, passes: 0, last: null, winner: null, points: null,
   };
 }
 
@@ -85,31 +85,38 @@ function finish(g, winner) {
 
 // Each move returns true when it was allowed and has been made.
 const mine = (g, id) => g.phase === 'play' && g.seats[g.turn].id === id;
-export function draft(g, id, table) {
+// spots says where on the grid each set begins. Without usable ones a place is found for them.
+export function draft(g, id, table, spots) {
   if (!mine(g, id) || !belongs(g.table, g.seats[g.turn].rack, table)) return false;
   g.draft = table.map(s => [...s]);
+  g.draftSpots = fits(table, spots) ? [...spots] : layout(g.table, g.spots, table);
   return true;
 }
-export function play(g, id, table) {
+export function play(g, id, table, spots) {
   const seat = g.seats[g.turn];
   if (!mine(g, id) || !belongs(g.table, seat.rack, table)) return false;
   const { why, used } = check(g.table, seat, table);
   if (why) return false;
-  g.table = table.map(s => readSet(s).tiles);
+  const next = table.map(s => (inOrder(s) ? [...s] : readSet(s).tiles));
+  g.spots = fits(next, spots) ? [...spots] : layout(g.table, g.spots, next);
+  g.table = next;
   seat.rack = seat.rack.filter(x => !used.includes(x));
   g.last = { by: g.turn, tiles: used, opened: !seat.open };
   seat.open = true;
-  seat.got = g.draft = null;
+  seat.got = g.draft = g.draftSpots = null;
   g.passes = 0;
   if (!seat.rack.length) finish(g, g.turn);
   else g.phase = 'shown';
   return true;
 }
+// Do both tables hold the same sets, wherever they lie?
+export const sameSets = (a, b) => a.length === b.length && a.map(key).sort().join('|') === b.map(key).sort().join('|');
 // Takes a tile, or passes once there are none left. When nobody can play any more, the lowest rack wins.
 export function draw(g, id) {
   if (!mine(g, id)) return false;
   const seat = g.seats[g.turn], tile = g.pool.pop();
-  g.draft = null;
+  if (g.draft && sameSets(g.draft, g.table)) [g.table, g.spots] = [g.draft, g.draftSpots]; // tidying up the table counts, whatever comes next
+  g.draft = g.draftSpots = null;
   g.last = { by: g.turn, tiles: [], drew: tile !== undefined };
   seat.got = null;
   if (tile !== undefined) {
@@ -132,7 +139,7 @@ export function nextTurn(g) {
 // Time is up: a finished move counts, anything else goes back and a tile is drawn.
 export function expire(g) {
   const seat = g.seats[g.turn];
-  if (!(g.draft && play(g, seat.id, g.draft))) draw(g, seat.id);
+  if (!(g.draft && play(g, seat.id, g.draft, g.draftSpots))) draw(g, seat.id);
 }
 
 // ---- Moving tiles by hand ----
@@ -158,15 +165,118 @@ export function arrange(ids) {
   if (new Set(real.map(num)).size > 1) sorted.sort((a, b) => col(a) - col(b) || num(a) - num(b));
   return [[...sorted, ...jokers]];
 }
-// Moves tiles to the set at an index, to a new set (null), or off the table (undefined).
-export function moveTiles(table, ids, to) {
-  const moving = new Set(ids), out = [];
-  table.forEach((s, i) => {
-    const rest = s.filter(id => !moving.has(id));
-    if (i === to) out.push(...arrange([...rest, ...ids]));
-    else if (rest.length === s.length) out.push(s);
-    else if (rest.length) out.push(...arrange(rest));
+
+// ---- The grid ----
+// Two halves of 14 columns, side by side on wide screens and stacked on phones, so everyone sees the
+// same table. A cell is row * 28 + column. Tiles that touch in one row of one half belong together.
+export const SIDE = 14, COLS = 28, ROWS = 7, MOST_ROWS = 16;
+const half = cell => Math.floor(cell / SIDE);
+export const toCells = (table, spots) => new Map(table.flatMap((s, i) => s.map((id, k) => [spots[i] + k, id])));
+export function fits(table, spots) {
+  if (!Array.isArray(spots) || spots.length !== table.length || !spots.every(c => Number.isInteger(c) && c >= 0 && c < COLS * MOST_ROWS)) return false;
+  return table.every((s, i) => half(spots[i]) === half(spots[i] + s.length - 1)) && toCells(table, spots).size === table.flat().length;
+}
+// Is this a set just as it lies, from left to right? In a group any order will do.
+export function inOrder(ids) {
+  const set = readSet(ids);
+  if (!set) return false;
+  const real = ids.filter(id => !isJoker(id));
+  if (real.length < 5 && ids.length < 5 && real.every(id => num(id) === num(real[0])) && (set.kind === 'group' || real.length > 1)) return true;
+  const start = num(real[0]) - ids.indexOf(real[0]);
+  return start > 0 && start + ids.length <= 14 && ids.every((id, i) => isJoker(id) || num(id) === start + i);
+}
+// Touching tiles, read as sets. Two sets may lie side by side; tiles that fit nowhere stay apart as a loose piece.
+function cut(strip) {
+  if (inOrder(strip)) return [strip];
+  const whole = readSet(strip);
+  if (whole) return [whole.tiles];
+  const best = [{ loose: 0, parts: [] }]; // for each length: the fewest loose tiles, then the fewest pieces
+  for (let end = 1; end <= strip.length; end++) {
+    const before = best[end - 1], last = before.parts.at(-1);
+    let top = { loose: before.loose + 1, parts: last?.loose ? [...before.parts.slice(0, -1), { loose: true, ids: [...last.ids, strip[end - 1]] }] : [...before.parts, { loose: true, ids: [strip[end - 1]] }] };
+    for (let from = 0; from <= end - 3; from++) {
+      const ids = strip.slice(from, end);
+      if (inOrder(ids) && (best[from].loose < top.loose || (best[from].loose === top.loose && best[from].parts.length + 1 < top.parts.length))) top = { loose: best[from].loose, parts: [...best[from].parts, { ids }] };
+    }
+    best.push(top);
+  }
+  return best.at(-1).parts.map(p => p.ids);
+}
+export function fromCells(cells) {
+  const table = [], spots = [], order = [...cells.keys()].sort((a, b) => a - b);
+  for (let i = 0; i < order.length;) {
+    let j = i + 1;
+    while (j < order.length && order[j] === order[j - 1] + 1 && half(order[j]) === half(order[i])) j++;
+    let at = order[i];
+    for (const part of cut(order.slice(i, j).map(c => cells.get(c)))) {
+      table.push(part);
+      spots.push(at);
+      at += part.length;
+    }
+    i = j;
+  }
+  return { table, spots };
+}
+// Free cells for some tiles, as near as possible to where they are wanted, and clear of other tiles if that is not much further.
+function freeSpot(cells, size, want) {
+  const row = Math.floor(want / COLS), side = half(want) % 2, column = want % SIDE;
+  let best = null, least = Infinity;
+  for (let c = 0; c < COLS * MOST_ROWS; c++) {
+    if (c % SIDE + size > SIDE) continue;
+    const r = Math.floor(c / COLS), touch = (c % SIDE && cells.has(c - 1)) || ((c + size) % SIDE && cells.has(c + size));
+    const cost = Math.abs(r - row) * 3 + Math.abs(c % SIDE - column) + (half(c) % 2 === side ? 0 : 9) + (touch ? 60 : 0) + Math.max(0, r - ROWS + 1) * 30;
+    if (cost >= least) continue;
+    let free = true;
+    for (let k = 0; k < size && free; k++) free = !cells.has(c + k);
+    if (free) { best = c; least = cost; }
+  }
+  return best;
+}
+const pieces = ids => (ids.length > SIDE ? [ids.slice(0, SIDE), ...pieces(ids.slice(SIDE))] : [ids]); // no row is longer than this
+const lay = (cells, ids, at) => ids.forEach((id, k) => cells.set(at + k, id));
+// Places for the sets of a new table: sets that did not change stay, changed ones stay close, new ones fill up from the top.
+export function layout(table, spots, next) {
+  const cells = new Map(), old = new Map([...toCells(table, spots)].map(([c, id]) => [id, c])), out = [];
+  const stays = next.map(s => s.every((id, k) => old.has(id) && old.get(id) === old.get(s[0]) + k) && half(old.get(s[0])) === half(old.get(s.at(-1))));
+  next.forEach((s, i) => { if (stays[i]) lay(cells, s, out[i] = old.get(s[0])); });
+  next.forEach((s, i) => {
+    if (stays[i]) return;
+    const k = s.findIndex(id => old.has(id)), want = k < 0 ? 0 : Math.max(0, old.get(s[k]) - Math.min(k, old.get(s[k]) % SIDE));
+    lay(cells, s, out[i] = freeSpot(cells, s.length, want));
   });
-  if (to === null) out.push(...arrange([...ids]));
   return out;
+}
+
+// Moves tiles by hand. to: { cell } for the place of the first one, { set } to join the set at that index, or null
+// to take them off the table. Returns the new { table, spots }.
+export function moveTiles({ table, spots }, ids, to) {
+  const moving = new Set(ids), cells = toCells(table, spots), was = new Map([...cells].map(([c, id]) => [id, c]));
+  for (const [c, id] of cells) if (moving.has(id)) cells.delete(c);
+  if (to && 'set' in to) {
+    const rest = table[to.set].filter(id => !moving.has(id));
+    for (const id of rest) cells.delete(was.get(id));
+    for (const part of arrange([...rest, ...ids]).flatMap(pieces)) { // what was there before moves as little as possible
+      const k = part.findIndex(id => rest.includes(id)), at = k < 0 ? spots[to.set] : was.get(part[k]);
+      lay(cells, part, freeSpot(cells, part.length, at - Math.min(Math.max(k, 0), at % SIDE)));
+    }
+  } else if (to) for (const part of pieces(ids)) {
+    const at = Math.min(to.cell, (half(to.cell) + 1) * SIDE - part.length);
+    lay(cells, part, part.every((_, k) => !cells.has(at + k)) ? at : freeSpot(cells, part.length, to.cell));
+  }
+  return fromCells(cells);
+}
+// The tiles next to one in a row that go with it: a set, or the start of one. Twins in between are skipped if asked.
+export function chain(row, id, twins = false) {
+  const links = ids => {
+    const real = ids.filter(x => !isJoker(x));
+    if (real.length < 2) return true;
+    if (ids.length < 5 && real.every(x => num(x) === num(real[0])) && new Set(real.map(col)).size === real.length) return true;
+    const start = num(real[0]) - ids.indexOf(real[0]);
+    return start > 0 && start + ids.length <= 14 && ids.every((x, i) => isJoker(x) || (col(x) === col(real[0]) && num(x) === start + i));
+  };
+  const list = twins ? row.filter((x, i) => x === id || isJoker(x) || !row.some((y, j) => !isJoker(y) && y % 52 === x % 52 && (y === id || (j < i && x % 52 !== id % 52)))) : row;
+  const at = list.indexOf(id);
+  let best = [id];
+  for (let a = 0; a <= at; a++) for (let b = at + 1; b <= list.length; b++) if (b - a > best.length && links(list.slice(a, b))) best = list.slice(a, b);
+  return best;
 }

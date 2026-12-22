@@ -7,7 +7,7 @@
   --solid: #e3e5e8; --on-solid: #202225; --error: #ff9a8c;
   --pick: #fbc02d; --on-pick: #202225; --turn: #c950e8; --focus: #8ea1ff;
   /* The four tile colors, and the joker */
-  --red: #ff7a70; --blue: #62aefb; --green: #6fce74; --mono: #eceef1; --ice: #8fe3f2; --accent: var(--ice);
+  --red: #ff7a70; --blue: #62aefb; --yellow: #ffd84a; --white: #f4f5f7; --ice: #8fe3f2; --accent: var(--ice);
   --card: #1e1f22; --card-line: #4f545c;
   --ease: cubic-bezier(.3, .7, .2, 1);
   font-family: "Red Hat Display", system-ui, sans-serif;
@@ -19,8 +19,8 @@
   --solid: #232b42; --on-solid: #fff; --error: #a52f10;
   --pick: #e8a300; --focus: #2f59d9;
   --turn: #a02cc4;
-  --red: #c92f2b; --blue: #1b62c4; --green: #2a7d33; --mono: #232b42; --ice: #0b7f99;
-  --card: #fff; --card-line: #cbd2de;
+  --red: #ff7a70; --blue: #6db4ff; --yellow: #ffd84a; --white: #fff; --joker: #8fe3f2; --ice: #0b7f99;
+  --card: #2c3347; --card-line: #2c3347; /* dark tiles here too, so that white is white for everyone */
 }
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; }
@@ -166,11 +166,10 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 [data-theme="light"] .debugtag { color: #7d5700; }
 
 /* ---- Tiles ---- */
-.tile { --c: var(--ink); position: relative; flex: none; width: var(--tw); height: calc(var(--tw) * 1.32); border-radius: calc(var(--tw) * .17); display: grid; place-content: center; justify-items: center; gap: calc(var(--tw) * .07); background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); color: var(--c); user-select: none; -webkit-user-select: none; }
-.tile.red { --c: var(--red); } .tile.blue { --c: var(--blue); } .tile.green { --c: var(--green); } .tile.mono { --c: var(--mono); } .tile.joker { --c: var(--ice); }
-.tile b { font-size: calc(var(--tw) * .56); font-weight: 800; line-height: .95; letter-spacing: -.05em; font-variant-numeric: lining-nums; }
-.tile svg { display: block; width: calc(var(--tw) * .24); height: calc(var(--tw) * .24); fill: currentColor; }
-.tile.joker svg { width: calc(var(--tw) * .74); height: calc(var(--tw) * .74); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tile { --c: var(--white); position: relative; flex: none; width: var(--tw); height: var(--th, calc(var(--tw) * 1.28)); border-radius: calc(var(--tw) * .17); display: grid; place-content: center; background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); color: var(--c); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tile.red { --c: var(--red); } .tile.blue { --c: var(--blue); } .tile.yellow { --c: var(--yellow); } .tile.joker { --c: var(--joker, var(--ice)); }
+.tile b { font-size: calc(var(--tw) * .64); font-weight: 800; line-height: 1; letter-spacing: -.05em; font-variant-numeric: lining-nums; }
+.tile svg { display: block; width: calc(var(--tw) * .74); height: calc(var(--tw) * .74); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .fan { display: flex; gap: 10px; --tw: 74px; }
 
 /* ---- Table ---- */
@@ -195,23 +194,34 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .count { flex: none; min-width: 26px; padding: 3px 6px; border-radius: 6px; background: var(--line); font-weight: 800; line-height: 1.25; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .frozen { flex: none; padding: 1px 6px; border-radius: 6px; border: 1.5px dashed var(--ice); color: var(--ice); font-size: .75rem; font-weight: 800; line-height: 1.35; }
 
-.board { min-height: 0; overflow-y: auto; padding: 14px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 55%, var(--bg)); display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; }
-.set { position: relative; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: calc(var(--tw) * .17 + 3px); background: var(--raise); }
-.set.open { background: color-mix(in srgb, var(--error) 14%, var(--raise)); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--error) 65%, transparent); }
-.set.fresh { width: calc(var(--tw) * 2 + 8px); height: calc(var(--tw) * 1.32 + 6px); place-content: center; background: none; font-size: 1.375rem; font-weight: 700; line-height: 1; color: var(--muted); }
-.set.fresh:not(.pick) { visibility: hidden; } /* keeps its place, so nothing moves when it shows */
+.board { min-height: 0; overflow: hidden auto; padding: 10px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 55%, var(--bg)); display: grid; place-content: safe center; }
+.grid { position: relative; }
+.grid > * { position: absolute; }
+/* The two halves, with a faint line around every cell. */
+.half { --l: color-mix(in srgb, var(--line) 38%, transparent); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--l); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--tw) - 1px), var(--l) 0 var(--tw)), repeating-linear-gradient(transparent 0 calc(var(--th) - 1px), var(--l) 0 var(--th)); transition: box-shadow .2s; }
+.grid.pick { outline: none; }
+.grid.pick .half { box-shadow: inset 0 0 0 1.5px var(--pick); }
+.set { border-radius: calc(var(--tw) * .17); background: var(--line); }
+.set.open { background: var(--error); }
+.grid .tile { background-clip: content-box; padding: 1.5px; box-shadow: none; }
+.grid .tile::before { content: ''; position: absolute; inset: calc(var(--tw) * .035); z-index: -1; border-radius: calc(var(--tw) * .15); background: var(--card); box-shadow: inset 0 0 0 1px var(--card-line); }
+.grid .tile { background: none; isolation: isolate; cursor: grab; }
+.aim { border-radius: calc(var(--tw) * .17); background: color-mix(in srgb, var(--pick) 28%, transparent); box-shadow: inset 0 0 0 2px var(--pick); }
 .board .tile, .rack .tile { touch-action: none; }
-.self .tile, .board .tile { transition: background .15s, opacity .15s, translate .15s var(--ease); }
+.self .tile { transition: background .15s, opacity .15s, translate .15s var(--ease); }
 /* Just laid, or just drawn. */
-.board .tile.new, .rack .tile.new { box-shadow: inset 0 0 0 1.5px var(--ice); }
-.tile.chosen { background: color-mix(in srgb, var(--pick) 22%, var(--card)); }
+.grid .tile.new::before { box-shadow: inset 0 0 0 1.5px var(--joker, var(--ice)); }
+.rack .tile.new { box-shadow: inset 0 0 0 2px var(--joker, var(--ice)); }
+.grid .tile.chosen { outline: none; }
+.grid .tile.chosen::before { background: color-mix(in srgb, var(--pick) 26%, var(--card)); box-shadow: inset 0 0 0 2px var(--pick); }
+.rack .tile.chosen { background: color-mix(in srgb, var(--pick) 22%, var(--card)); }
 .rack .tile.chosen { translate: 0 -5px; }
 .tile.lifted { opacity: .25; }
-.ghost { position: fixed; left: 0; top: 0; z-index: 9; display: flex; gap: 3px; pointer-events: none; filter: drop-shadow(0 8px 16px #000a); }
+.ghost { position: fixed; left: 0; top: 0; z-index: 9; display: flex; pointer-events: none; filter: drop-shadow(0 8px 16px #000a); }
 /* Anything you can pick right now, or put tiles on, has a yellow border. */
-.pick, .tile.chosen { outline: 2.5px solid var(--pick); outline-offset: 0; }
+.pick, .rack .tile.chosen { outline: 2.5px solid var(--pick); outline-offset: 0; }
 .pile.pick { animation: ready 1.8s ease-in-out infinite; }
-.set.over { background: color-mix(in srgb, var(--pick) 30%, var(--raise)); }
+.set.over { background: var(--pick); outline: 2.5px solid var(--pick); }
 @keyframes ready { 0%, 100% { outline-color: var(--pick); } 50% { outline-color: color-mix(in srgb, var(--pick) 55%, var(--bg)); } }
 
 .self { padding: 10px 14px 12px; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 10px 14px; }
@@ -228,7 +238,6 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .sorter { --tw: 24px; grid-auto-flow: column; gap: 3px; place-content: center; }
 .sorter .tile { width: auto; height: auto; box-shadow: none; background: none; }
 .sorter .tile b { font-size: 1.125rem; }
-.sorter .tile svg { width: 7px; height: 7px; }
 .pile { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--line); font-weight: 700; }
 .pile b { font-weight: 800; font-size: 1.125rem; font-variant-numeric: lining-nums tabular-nums; }
 .pile small { font-size: .875rem; }
@@ -317,7 +326,7 @@ dialog dt { font-weight: 800; }
   .others:not(.of1):not(.of2) .clock { position: absolute; right: 6px; top: -8px; padding: 0 5px; border-radius: 6px; background: var(--turn); color: var(--bg); font-size: .75rem; }
   .others .frozen { padding: 0 4px; font-size: .6875rem; }
   .others .count { min-width: 22px; padding: 1px 4px; font-size: .875rem; }
-  .board { padding: 8px; gap: 7px; border-radius: 14px; }
+  .board { padding: 5px; border-radius: 12px; }
   .self { padding: 8px; gap: 8px; border-radius: 14px; grid-template-columns: minmax(0, 1fr) auto; }
   .self .who2 .avatar { --s: 30px; }
   .self .frozen { display: none; } /* the status says it */

@@ -3,7 +3,7 @@
 import { WORKER_URL } from './config.js';
 
 // Raise this whenever the messages between page and server change.
-export const VERSION = 1;
+export const VERSION = 2;
 
 // A plain list of what happened while connecting. It never contains names, keys
 // or network addresses, so it is safe to paste into a chat.

@@ -1,5 +1,5 @@
 // The referee: one Room per game code, run by the Cloudflare Durable Object.
-import { newGame, draft, play, draw, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
+import { layout, newGame, draft, play, draw, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
 import { PACE, PRESETS, levelOf, validTrait } from './traits.js';
 import { randomName } from './names.js';
 
@@ -36,6 +36,7 @@ export class Room {
     this.lines = data?.lines ?? [];
     this.began = data?.began ?? Date.now();
     this.steps = data?.steps ?? 1;
+    if (this.game && !this.game.spots) this.game.spots = layout([], [], this.game.table); // a game from before the grid
     this.schedule(); // carry on with a step that a restart interrupted
   }
 
@@ -116,7 +117,7 @@ export class Room {
     const isHost = p === this.host, g = this.game;
     switch (msg.t) {
       case 'draft': // everyone sees tiles move while a player tries things out
-        if (!g || this.paused || msg.no !== g.no || msg.step !== this.step || !draft(g, p.id, msg.table)) return;
+        if (!g || this.paused || msg.no !== g.no || msg.step !== this.step || !draft(g, p.id, msg.table, msg.spots)) return;
         this.push(key);
         return;
       case 'play':
@@ -209,7 +210,7 @@ export class Room {
   }
 
   act(g, id, msg) {
-    return msg.t === 'play' ? play(g, id, msg.table) : draw(g, id);
+    return msg.t === 'play' ? play(g, id, msg.table, msg.spots) : draw(g, id);
   }
 
   // Changes with every step of every game.
