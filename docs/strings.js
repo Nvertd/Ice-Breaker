@@ -32,7 +32,7 @@ export const STRINGS = {
     reportNote: 'No names, tiles or network addresses are included. Sending needs a GitHub account, and the report will be public.',
     clock: 'Time per turn', noClock: 'No limit', match: 'Match', oneGame: '1 game', bestOf: 'Best of {n}', matchInfo: 'All {n} games are played. The most points in total win.',
     gameOf: 'Game {n} of {of}', standings: 'Points after {n} of {of}', gameNo: 'Game {n}', total: 'Total', nextGame: 'Next game', waitNext: 'Waiting for the host to start the next game.',
-    youWinMatch: 'You win the match', winsMatch: '{name} wins the match', tie: 'Tie: {names}', mostPoints: 'Most points after {n} games', minutes: '{n} min',
+    youWinMatch: 'You win the match', winsMatch: '{name} wins the match', tie: 'Tie: {names}', mostPoints: 'Most points after {n} games', minutes: '{n} min', seconds: '{n} s', customTime: 'Your own time', timeRule: 'From 10 seconds to 30 minutes', unitS: 'Seconds', unitM: 'Minutes',
     addBot: 'Add a bot', botLevel: 'Bot difficulty', levelOf: '{n} of 5', custom: 'Custom', advanced: 'Advanced',
     trait: {
       reach: ['Rearranging', 'Sets a bot can take apart at once'],

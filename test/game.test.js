@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as G from '../docs/game.js';
-import { Room, cleanName } from '../docs/room.js';
+import { Room, cleanName, readTime } from '../docs/room.js';
 import { TRAITS, PRESETS, levelOf } from '../docs/traits.js';
 import { FIRST, SECOND, randomName } from '../docs/names.js';
 import { STRINGS } from '../docs/strings.js';
@@ -354,6 +354,16 @@ test('traits: presets, custom mixes, and only the host may change them', () => {
   assert.deepEqual([levelOf(room.traits), room.traits.pace], [4, 5], 'speed is apart from the level');
   assert.ok(Object.values(PRESETS).every(p => [...Object.keys(p), 'pace'].join() === Object.keys(TRAITS).join()));
   assert.deepEqual(Object.keys(STRINGS.en.trait), Object.keys(TRAITS));
+});
+
+test('the time for a turn, as people type it', () => {
+  for (const [text, unit, seconds, reads] of [['90', 's', 90, 's'], ['90s', 'm', 90, 's'], ['2', 'm', 120, 'm'], ['2m', 's', 120, 'm'], ['1.5 M', 's', 90, 'm'], ['1,5', 'm', 90, 'm'], ['1m30s', 's', 90, 'm'], ['1:30', 's', 90, 'm'], ['1m 30', 's', 90, 'm'],
+    ['9', 's', null, 's'], ['31m', 's', null, 'm'], ['', 's', null, 's'], ['abc', 's', null, 's'], ['-20', 's', null, 's'], ['m', 's', null, 's']]) assert.deepEqual(readTime(text, unit), { seconds, unit: reads }, text);
+  const X = table(2);
+  for (const clock of [5, 1801, 12.5, '60', undefined, NaN]) X.say(0, { t: 'clock', clock });
+  X.say(1, { t: 'clock', clock: 30 });
+  assert.equal(X.room.clock, 120);
+  for (const clock of [77, null, 45]) { X.say(0, { t: 'clock', clock }); assert.equal(X.room.clock, clock); }
 });
 
 test('stale, foreign and paused messages change nothing; the clock stops while someone is away', () => {

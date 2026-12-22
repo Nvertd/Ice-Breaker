@@ -5,7 +5,7 @@ import { sortRack } from './solver.js';
 import { t, fill } from './strings.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
-import { cleanName, NAME_MAX, CLOCKS, LENGTHS } from './room.js';
+import { cleanName, NAME_MAX, CLOCKS, readTime, LENGTHS } from './room.js';
 import qrcode from './vendor/qrcode.js';
 
 const BUILD = document.querySelector('meta[name=build]')?.content || 'unknown'; // changes with every update
@@ -464,14 +464,46 @@ function firstPicker(host) {
   return el('.first-pick', {}, el('p.muted', {}, t('goesFirst')), el('.segment', { role: 'group', ariaLabel: t('goesFirst') }, option(null), state.players.filter(p => p.online).map(p => option(p.id))));
 }
 
-// How long a turn may take.
+// How long a turn may take. The field keeps its text while the page is drawn again, and what is
+// typed counts as soon as it is a time.
+const own = { open: false, unit: 's', field: null };
 function clockPicker(host) {
-  const label = n => (n ? t('minutes', { n: n / 60 }) : t('noClock'));
-  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('clock')), el('span.choice', {}, label(state.clock)));
-  return el('.first-pick', {}, el('p.muted', {}, t('clock')), el('.segment.four', { role: 'group', ariaLabel: t('clock') },
-    CLOCKS.map(n => el('button', { type: 'button', ariaPressed: String(state.clock === n), onclick: () => net.send({ t: 'clock', clock: n }) }, label(n)))));
+  const label = n => (n ? [n >= 60 && t('minutes', { n: Math.floor(n / 60) }), n % 60 > 0 && t('seconds', { n: n % 60 })].filter(Boolean).join(' ') : t('noClock'));
+  const { clock } = state, send = n => { if (n !== state.clock) net.send({ t: 'clock', clock: n }); };
+  if (!host) return el('.first-shown', {}, el('span.muted', {}, t('clock')), el('span.choice', {}, label(clock)));
+  const fillIn = () => {
+    own.unit = clock && clock % 30 === 0 && clock >= 60 ? 'm' : 's';
+    own.field.value = clock ? clock / (own.unit === 'm' ? 60 : 1) : '';
+  };
+  own.field ??= el('input.field', { id: 'own-time', maxLength: 8, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', placeholder: '90', ariaLabel: t('customTime') });
+  if (!own.open && !CLOCKS.includes(clock)) { own.open = true; fillIn(); }
+  const units = ['s', 'm'].map(unit => el('button', { type: 'button', title: t(unit === 's' ? 'unitS' : 'unitM'), ariaLabel: t(unit === 's' ? 'unitS' : 'unitM'), onclick: () => {
+    own.unit = unit;
+    own.field.value = own.field.value.match(/[\d.,]+/)?.[0] ?? ''; // the button wins over a unit in the text
+    update();
+  } }, unit));
+  const rule = el('small.muted', {}, t('timeRule'));
+  const show = () => {
+    const { seconds, unit } = readTime(own.field.value, own.unit), bad = own.field.value.trim() !== '' && seconds === null;
+    own.unit = unit;
+    units.forEach((b, i) => { b.ariaPressed = String('sm'[i] === unit); });
+    own.field.ariaInvalid = String(bad);
+    rule.classList.toggle('error', bad);
+    return seconds;
+  };
+  const update = () => { const seconds = show(); if (seconds !== null) send(seconds); };
+  own.field.oninput = update;
+  own.field.onkeydown = e => { if (e.key === 'Enter') own.field.blur(); };
+  show();
+  return el('.first-pick', {}, el('p.muted', {}, t('clock')), el('.segment.six', { role: 'group', ariaLabel: t('clock') },
+    CLOCKS.map(n => el('button', { type: 'button', ariaPressed: String(!own.open && clock === n), onclick: () => { own.open = false; send(n); lobby(); } }, label(n))),
+    el('button', { type: 'button', ariaPressed: String(own.open), onclick: () => {
+      if (!own.open) { own.open = true; fillIn(); lobby(); }
+      own.field.focus();
+      own.field.select();
+    } }, t('custom'))),
+    own.open && el('.owntime', {}, own.field, el('.segment.units', { role: 'group' }, units), rule));
 }
-
 function matchPicker(host) {
   const label = n => (n > 1 ? t('bestOf', { n }) : t('oneGame')), { length = 1 } = state, info = length > 1 && el('small.muted', {}, t('matchInfo', { n: length }));
   if (!host) return el('.first-shown', {}, el('span.muted', {}, t('match')), el('span.choice', {}, label(length)), info);
@@ -559,7 +591,7 @@ function lobby() {
     online >= MIN_PLAYERS && firstPicker(host),
     host && el('button.btn.primary', { disabled: online < MIN_PLAYERS, onclick: () => net.send({ t: 'start' }) }, t('start')),
     online < MIN_PLAYERS ? el('p.muted', {}, t('needPlayers')) : !host && el('p.muted', {}, t('waitHost', { name: nameOf(state.host) })))));
-  if (held?.startsWith('slide-')) document.getElementById(held)?.focus({ preventScroll: true });
+  if (held?.startsWith('slide-') || held === 'own-time') document.getElementById(held)?.focus({ preventScroll: true });
 }
 
 // ---- Table: built once per game, then updated in place so things can animate -

@@ -9,7 +9,19 @@ export const PLAYED_MS = 1100, DREW_MS = 550;
 // turns go faster, but never so fast that they cannot be followed (a tile flies for 420 ms).
 const STEP_MS = [0, 1100, 900, 700, 580, 480], LONG_MS = 7000;
 // Seconds a player has for a turn, or null for no limit.
-export const CLOCKS = [null, 60, 120, 180];
+// The host may also set any other time between CLOCK_MIN and CLOCK_MAX.
+export const CLOCKS = [null, 30, 45, 60, 120], CLOCK_MIN = 10, CLOCK_MAX = 1800;
+const validClock = n => n === null || (Number.isInteger(n) && n >= CLOCK_MIN && n <= CLOCK_MAX);
+// Reads a time as people type it: 90, 90s, 1.5m, 1m30s or 1:30. unit ('s' or 'm') is for a plain
+// number. Returns { seconds, unit }, with seconds null when it is no time or out of range.
+export function readTime(text, unit) {
+  const s = text.trim().toLowerCase().replace(',', '.');
+  const both = s.match(/^(\d+)\s*(?::|m(?:in)?)\s*(\d+)\s*(?:s(?:ec)?)?$/), one = s.match(/^(\d*\.?\d+|\d+\.)\s*(s(?:ec)?|m(?:in)?)?$/);
+  if (one?.[2]) unit = one[2][0];
+  if (both) unit = 'm';
+  const seconds = both ? both[1] * 60 + Number(both[2]) : one ? Math.round(one[1] * (unit === 'm' ? 60 : 1)) : null;
+  return { seconds: seconds !== null && validClock(seconds) ? seconds : null, unit };
+}
 
 // Games in a match. All of them are played, and the most points in total win.
 export const LENGTHS = [1, 3, 5, 7];
@@ -166,7 +178,7 @@ export class Room {
         this.pick = msg.id;
         break;
       case 'clock':
-        if (!isHost || g || !CLOCKS.includes(msg.clock)) return;
+        if (!isHost || g || !validClock(msg.clock)) return;
         this.clock = msg.clock;
         break;
       case 'length':

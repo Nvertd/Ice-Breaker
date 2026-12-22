@@ -112,6 +112,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .first-pick { display: grid; gap: 6px; }
 .segment { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 2px; background: var(--surface); border-radius: 10px; padding: 4px; }
 .segment.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.segment.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.owntime { display: grid; grid-template-columns: 120px 96px minmax(0, 1fr); align-items: center; gap: 8px 10px; }
+.owntime .units { grid-template-columns: 1fr 1fr; }
+.owntime .units button { min-height: 36px; }
+.owntime small.error { color: var(--error); }
 .segment button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; padding: 0 8px; border-radius: 7px; font-weight: 700; color: var(--muted); transition: background .2s; }
 .segment button[aria-pressed="true"] { background: var(--line); color: var(--ink); }
 .first-shown { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 10px; background: var(--surface); }
@@ -357,6 +362,7 @@ dialog dt { font-weight: 800; }
   .status small { font-size: .75rem; max-width: 210px; }
   .result { padding: 22px 16px 12px; }
   .won { gap: 14px; }
+  .segment.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .standings th, .standings td { padding: 3px 0 3px 5px; font-size: .75rem; }
   .standings .sum { font-size: .875rem; }
   .standings .wperson { gap: 5px; }
