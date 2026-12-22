@@ -24,7 +24,7 @@ Durable Object per room deals the tiles and checks every move.
 | `docs/app.js`, `docs/style.css` | Interface |
 | `docs/strings.js` | All text |
 | `docs/traits.js` | The bots' traits, and the five levels made from them |
-| `worker/solver.js` | Finds the best rearrangement of the table |
+| `docs/solver.js` | Finds the best rearrangement of the table, and sorts racks |
 | `worker/bot.js` | The bots: what they overlook, and their habits |
 | `worker/index.js` | Cloudflare wrapper around `room.js` |
 

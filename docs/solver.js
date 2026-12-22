@@ -4,14 +4,14 @@
 // It goes through the values 1 to 13 once. After each value the only things that matter are the
 // open runs of each color (one, two, or three and more tiles long) and how many jokers are used,
 // so all ways of getting there are kept as one state with the best score so far.
-import { COLORS, col, isJoker, num, readSet } from '../docs/game.js';
+import { COLORS, col, isJoker, num, readSet } from './game.js';
 
 const LEN = 5, SUMS = 17; // most open runs of one length + 1, most tiles of one value in groups + 1
 const POW = [1, LEN ** 3, LEN ** 6, LEN ** 9];
 const MOST = 2500; // states kept after each value; more than this is only reached with many jokers
 
-// worth(id) is what laying a rack tile is worth. bonus(value) is extra for a joker standing for that value.
-export function solve(sets, rack, { worth = () => 1, bonus = () => 0, copies = 2 } = {}) {
+// runs and groups say which kinds of set may be made. worth(id) is what laying a rack tile is worth. bonus(value) is extra for a joker standing for that value.
+export function solve(sets, rack, { worth = () => 1, bonus = () => 0, copies = 2, runs = true, groups = true } = {}) {
   const table = sets.flat(), grid = () => COLORS.map(() => Array.from({ length: 14 }, () => []));
   const must = grid(), may = grid();
   for (const id of table) if (!isJoker(id)) must[col(id)][num(id)].push(id);
@@ -28,7 +28,7 @@ export function solve(sets, rack, { worth = () => 1, bonus = () => 0, copies = 2
     const next = new Map();
     const tiles = COLORS.map((_, c) => [must[c][n].length, must[c][n].length + may[c][n].length]);
     const total = tiles.reduce((a, t) => a + t[1], 0);
-    for (let m = 0; m <= most; m++) { // how many groups of this value
+    for (let m = 0; m <= (groups ? most : 0); m++) { // how many groups of this value
       if (total < m || (m && total + jokers < 3 * m)) break;
       let layer = new Map();
       for (const s of states.values()) layer.set(s.at * (jokers + 1) + s.used, { at: s.at, used: s.used, sum: 0, score: s.score, from: s, prev: null, step: null });
@@ -36,7 +36,7 @@ export function solve(sets, rack, { worth = () => 1, bonus = () => 0, copies = 2
         const [least, all] = tiles[c], after = new Map();
         for (const s of layer.values()) {
           const code = Math.floor(s.at / POW[c]) % POW[1], one = code % LEN, two = Math.floor(code / LEN) % LEN, long = Math.floor(code / LEN / LEN);
-          for (let start = 0; start <= (n > 11 ? 0 : most); start++) {
+          for (let start = 0; start <= (n > 11 || !runs ? 0 : most); start++) {
             for (let keep = 0; keep <= long; keep++) {
               const open = one + two + keep + start;
               if (open > most) break;
@@ -127,4 +127,20 @@ function keepShape(before, after) {
   for (const s of out) for (const slot of s) if (slot.id === null) slot.id = pool.get(slot.f).shift();
   const ids = out.map(s => s.map(x => x.id));
   return [...before.map((_, i) => ids[home.get(i)]).filter(Boolean), ...ids.filter((_, j) => !takes.has(j))];
+}
+
+// Sorts a rack for its player: complete sets apart, then the other tiles in order. By color, runs
+// are looked for first; by number, groups. Jokers stay free, as where they go is the player's choice.
+export function sortRack(rack, byColor, copies) {
+  const a = byColor ? col : num, b = byColor ? num : col;
+  const order = (x, y) => isJoker(x) - isJoker(y) || (isJoker(x) ? x - y : a(x) - a(y) || b(x) - b(y) || x - y);
+  let loose = [...rack].sort(order);
+  const sets = [];
+  for (const runs of [byColor, !byColor]) {
+    const found = solve([], loose.filter(id => !isJoker(id)), { copies, runs, groups: !runs })?.sets ?? [];
+    found.forEach(s => s.sort(order));
+    sets.push(...found.sort((x, y) => order(x[0], y[0])));
+    loose = loose.filter(id => !found.some(s => s.includes(id)));
+  }
+  return { sets, loose };
 }

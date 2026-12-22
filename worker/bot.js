@@ -5,7 +5,7 @@
 // A bot sees its own rack, the table and how many tiles the others hold, and nothing else.
 import { check, copiesFor, isJoker, num, col, OPENING, readSet } from '../docs/game.js';
 import { TRAITS } from '../docs/traits.js';
-import { solve } from './solver.js';
+import { solve } from '../docs/solver.js';
 
 // By patience: how many combinations of sets it looks at, and how many improvements it finds in a turn.
 const TRIES = [0, 3, 8, 14, 40, 80], ROUNDS = [0, 1, 2, 3, 4, 5];

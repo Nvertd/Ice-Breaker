@@ -1,6 +1,7 @@
-import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, moveTiles, arrange, inOrder, sameSets, chain, SIDE, COLS, ROWS, MOST_ROWS } from './game.js';
+import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, copiesFor, moveTiles, arrange, inOrder, sameSets, chain, SIDE, COLS, ROWS, MOST_ROWS } from './game.js';
 import { TRAITS, PRESETS, levelOf } from './traits.js';
 import { connect, playersHere, trace, VERSION } from './net.js';
+import { sortRack } from './solver.js';
 import { t, fill } from './strings.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
@@ -645,7 +646,7 @@ function grab(e) {
 }
 function takeChain(id) {
   const T = table, { table: sets, spots } = shown(), at = sets.findIndex(s => s.includes(id));
-  let row = T.hand;
+  let row;
   if (at >= 0) { // everything that touches it, also across two sets
     const cells = new Map(sets.flatMap((s, i) => s.map((x, k) => [spots[i] + k, x])));
     let from = spots[at] + sets[at].indexOf(id), to = from;
@@ -653,7 +654,8 @@ function takeChain(id) {
     while ((to + 1) % SIDE && cells.has(to + 1)) to++;
     row = Array.from({ length: to - from + 1 }, (_, i) => cells.get(from + i));
   }
-  T.sel = new Set(chain(row, id, at < 0));
+  const meld = at < 0 && T.melds.find(s => s.includes(id));
+  T.sel = new Set(meld || chain(at < 0 ? T.hand.slice(T.melds.flat().length) : row, id, at < 0));
   if (held) held.chain = true;
   drawTiles(T, state.game);
 }
@@ -752,8 +754,6 @@ function tapAt(node, x, y) {
 
 // ---- Drawing ----
 const byRun = (a, b) => isJoker(a) - isJoker(b) || col(a) - col(b) || num(a) - num(b) || a - b;
-const byGroup = (a, b) => isJoker(a) - isJoker(b) || num(a) - num(b) || col(a) - col(b) || a - b;
-const sorted = ids => ids.sort(table.sort === 'run' ? byRun : byGroup);
 const FLIP_MS = 420;
 
 function drawTiles(T, g, instant) {
@@ -762,7 +762,9 @@ function drawTiles(T, g, instant) {
   if (T.drawn && !quick) for (const [id, e] of T.tiles) if (e.isConnected) was.set(id, e.getBoundingClientRect());
   for (const [id, r] of T.from ?? []) was.set(id, r);
   T.from = null;
-  T.hand = sorted(seat.rack.filter(id => !onTable.has(id)));
+  const rack = sortRack(seat.rack.filter(id => !onTable.has(id)), T.sort === 'run', copiesFor(g.seats.length));
+  T.melds = rack.sets;
+  T.hand = [...rack.sets.flat(), ...rack.loose];
   const tile = id => {
     let e = T.tiles.get(id);
     if (!e) T.tiles.set(id, e = tileEl(id, 'button'));
@@ -773,7 +775,7 @@ function drawTiles(T, g, instant) {
     e.classList.toggle('new', onTable.has(id) ? !fixed.has(id) || (g.phase === 'shown' || !T.moved) && !!g.last?.tiles.includes(id) : id === seat.got);
     return e;
   };
-  T.rack.replaceChildren(...T.hand.map(tile));
+  T.rack.replaceChildren(...rack.sets.map(s => el('.meld', {}, s.map(tile))), ...rack.loose.map(tile));
   fit(T, spots);
   const ids = [...T.sel];
   T.boxes = sets.map((s, i) => {
@@ -816,10 +818,10 @@ const TALL = 1.28; // height of a tile for a width of 1
 // The largest tiles that fit without scrolling, with the halves of the grid side by side or
 // stacked. Below the smallest size the table scrolls.
 function fit(T, spots) {
-  const phone = innerWidth <= 860, space = 4, wide = T.rack.clientWidth;
-  let size = phone ? 42 : 46;
-  while (size > (phone ? 30 : 32) && Math.ceil(T.hand.length / Math.floor((wide + space) / (size + space))) > (phone ? 3 : 2)) size -= 1;
-  T.rack.style.setProperty('--tw', size + 'px');
+  const phone = innerWidth <= 860;
+  let size = phone ? 43 : 47;
+  do T.rack.style.setProperty('--tw', --size + 'px');
+  while (size > (phone ? 30 : 32) && T.rack.offsetHeight > (phone ? 3 : 2) * (size * TALL + 10));
   const rows = Math.min(MOST_ROWS, Math.max(ROWS, ...spots.map(c => Math.floor(c / COLS) + 2)));
   const box = T.board, pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = box.clientWidth - pad, H = box.clientHeight - pad, gap = phone ? 8 : 16;
   const beside = Math.min((W - gap) / COLS, H / rows / TALL), below = Math.min(W / SIDE, (H - gap) / rows / 2 / TALL), stacked = below > beside;

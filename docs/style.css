@@ -220,9 +220,7 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .ghost { position: fixed; left: 0; top: 0; z-index: 9; display: flex; pointer-events: none; filter: drop-shadow(0 8px 16px #000a); }
 /* Anything you can pick right now, or put tiles on, has a yellow border. */
 .pick, .rack .tile.chosen { outline: 2.5px solid var(--pick); outline-offset: 0; }
-.pile.pick { animation: ready 1.8s ease-in-out infinite; }
 .set.over { background: var(--pick); outline: 2.5px solid var(--pick); }
-@keyframes ready { 0%, 100% { outline-color: var(--pick); } 50% { outline-color: color-mix(in srgb, var(--pick) 55%, var(--bg)); } }
 
 .self { padding: 10px 14px 12px; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 10px 14px; }
 .self .who2 { margin-right: 0; }
@@ -238,11 +236,16 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .sorter { --tw: 24px; grid-auto-flow: column; gap: 3px; place-content: center; }
 .sorter .tile { width: auto; height: auto; box-shadow: none; background: none; }
 .sorter .tile b { font-size: 1.125rem; }
-.pile { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: var(--line); font-weight: 700; }
+.pile { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 12px; border-radius: 10px; background: #ffb02e; color: #202225; font-weight: 700; transition: opacity .2s, transform .15s; }
+.pile:active { transform: scale(.97); }
+.pile.pick { outline: none; } /* its color says it */
 .pile b { font-weight: 800; font-size: 1.125rem; font-variant-numeric: lining-nums tabular-nums; }
 .pile small { font-size: .875rem; }
-.pile:disabled { cursor: default; }
+.pile:disabled { opacity: .4; cursor: default; transform: none; }
 .rack { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; min-height: calc(var(--tw) * 1.32); }
+
+/* Complete sets, apart from the other tiles. */
+.meld { display: flex; flex-wrap: wrap; gap: 2px; margin-right: 8px; padding: 3px; border-radius: calc(var(--tw) * .17 + 3px); background: var(--line); }
 
 /* ---- Bot traits ---- */
 .advanced summary { min-height: 40px; display: flex; align-items: center; gap: 8px; list-style: none; color: var(--muted); }

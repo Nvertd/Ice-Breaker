@@ -6,7 +6,7 @@ import { Room, cleanName } from '../docs/room.js';
 import { TRAITS, PRESETS, levelOf } from '../docs/traits.js';
 import { FIRST, SECOND, randomName } from '../docs/names.js';
 import { STRINGS } from '../docs/strings.js';
-import { solve } from '../worker/solver.js';
+import { solve, sortRack } from '../docs/solver.js';
 import { think, newMind, STYLES } from '../worker/bot.js';
 import { stamped } from '../stamp.js';
 
@@ -180,6 +180,17 @@ test('the solver finds as much as trying everything does', () => {
     found += laid > 0;
   }
   assert.ok(found > 100);
+});
+
+test('sorting a rack sets complete sets apart', () => {
+  const rack = S("r3 r4 r5 r6 b5 g5 m5 b9 J r5'"), faces = r => [...r.sets, r.loose].map(s => s.map(id => (id === J ? 'J' : 'rbgm'[G.col(id)] + G.num(id))).join(' '));
+  assert.deepEqual(faces(sortRack(rack, true, 2)), ['r3 r4 r5 r6', 'r5 b5 g5 m5', 'b9 J'], 'runs first by color');
+  assert.deepEqual(faces(sortRack(rack, false, 2)), ['r5 b5 g5 m5', 'r3 r4 r5 r6', 'b9 J'], 'groups first by number');
+  for (let i = 0; i < 200; i++) {
+    const some = G.deck(4).sort(() => Math.random() - .5).slice(0, 14 + rnd(10)), { sets, loose } = sortRack(some, i % 2 === 0, 2);
+    assert.ok(sets.every(G.inOrder));
+    assert.deepEqual([...sets.flat(), ...loose].sort((a, b) => a - b), some.sort((a, b) => a - b));
+  }
 });
 
 const K = i => 'key-0123456789abcdef-' + i, BOTS = { think, newMind, STYLES };
