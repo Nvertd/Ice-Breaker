@@ -1,5 +1,6 @@
 // The referee: one Room per game code, run by the Cloudflare Durable Object.
 import { oneGrid, layout, newGame, draft, play, draw, stepsTo, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
+import { DebugLog } from './debuglog.js';
 import { PACE, PRESETS, levelOf, validTrait } from './traits.js';
 import { randomName } from './names.js';
 
@@ -55,23 +56,25 @@ export class Room {
     this.minds = data?.minds ?? {}; // what each bot carries through a game
     this.plan = (!moved && data?.plan) || null; // the rest of a bot's turn: { no, round, ms, steps, move }
     this.debug = data?.debug ?? false;
-    this.lines = data?.lines ?? [];
-    this.began = data?.began ?? Date.now();
+    this.logs = new DebugLog(() => this.summary(), data?.logs);
     this.steps = data?.steps ?? 1;
     if (this.game && !this.game.spots) this.game.spots = layout([], [], this.game.table); // a game from before the grid
     this.schedule(); // carry on with a step that a restart interrupted
   }
 
   toJSON() {
-    const { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, lines, began, step: steps } = this;
-    return { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, lines, began, steps };
+    const { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, step: steps } = this;
+    return { players, owner, game, nextId, nextNo, first, pick, clock, length, match, traits, minds, plan, debug, steps, logs: this.logs.toJSON() };
   }
 
   // Debug mode only. Players appear as p1, p2... and never by name.
   log(text) {
-    if (!this.debug) return;
-    this.lines.push(`${((Date.now() - this.began) / 1000).toFixed(1)} ${text}`);
-    if (this.lines.length > 500) this.lines.shift();
+    if (this.debug) this.logs.add(text);
+  }
+  // The first line of every log entry.
+  summary() {
+    const g = this.game, who = this.players.map(p => p.id + (p.bot ? ' bot' : p.online ? '' : ' offline')).join(', ');
+    return `here: ${who}${g ? `; game ${g.phase}, turn ${g.seats[g.turn].id}, sets=${g.table.length} pool=${g.pool.length} racks=${g.seats.map(s => s.rack.length).join('/')}` : '; no game'}`;
   }
 
   // Returns an error code, or null when the player is in.
@@ -117,6 +120,15 @@ export class Room {
     this.log(p.id + ' offline');
     if (this.paused) this.schedule(); // stops the clock
     this.push();
+  }
+
+  // Left on purpose, which ends the log entry. Losing the connection or reloading doesn't.
+  left(p) {
+    p.online = false;
+    p.leftAt = Date.now();
+    this.log(p.id + ' left');
+    this.logs.end();
+    if (this.paused) this.schedule(); // stops the clock
   }
 
   // The owner while they are here. Otherwise whoever has been in the room longest:
@@ -206,6 +218,7 @@ export class Room {
       case 'lobby':
         if (!isHost || !g) return;
         this.log(g.phase === 'over' ? 'back to room' : 'game ended by host');
+        if (g.phase !== 'over') this.logs.end(); // a finished game has already ended its entry
         this.game = this.match = null;
         this.moved();
         for (const x of this.people) if (x !== p) this.send(x.key, { t: 'notice', code: g.phase === 'over' ? 'back' : 'ended', name: p.name });
@@ -217,13 +230,17 @@ export class Room {
         if (!who.bot && who.key === this.owner) this.owner = p.key; // removed for good, so the room changes hands
         if (!who.bot) this.send(who.key, { t: 'error', code: 'removed' });
         this.log('removed ' + who.id);
+        if (!who.bot && who.online) this.logs.end();
         break;
       }
+      case 'leave':
+        this.left(p);
+        break;
       case 'note': // device details and errors reported by a player's browser
         if (typeof msg.text === 'string') this.log(`${p.id} ${msg.text.replace(/\s+/g, ' ').slice(0, 180)}`);
         return;
       case 'log':
-        if (isHost && this.debug) this.send(key, { t: 'log', lines: this.lines });
+        if (isHost && this.debug) this.send(key, { t: 'log', entries: this.logs.entries });
         return;
       default:
         return;
@@ -250,6 +267,7 @@ export class Room {
     this.steps = this.step + 1;
     const g = this.game;
     if (g) g.endsAt = g.left = null;
+    if (g?.phase === 'over') this.logs.end();
     if (g?.phase === 'over' && this.match && !g.counted) {
       g.counted = true;
       this.match.games.push(Object.fromEntries(g.seats.map((s, i) => [s.id, g.points[i]])));

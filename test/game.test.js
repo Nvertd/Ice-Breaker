@@ -388,7 +388,7 @@ for (const level of [1, 2, 3, 4, 5]) test(`one person and bots play full games a
       if (g.phase === 'play' && g.seats[g.turn].id === 'p1') X.say(0, { t: 'draw' }); else X.tick();
       assert.ok(whole(g));
     }
-    assert.ok(!room.lines.some(l => /-> .*rack=|\[/.test(l)));
+    assert.ok(!room.logs.entries.flatMap(e => e.lines).some(l => /-> .*rack=|\[/.test(l)));
   }
 });
 
@@ -472,7 +472,7 @@ test('rejoin, new players, host handover and return', () => {
   room.players.find(p => p.key === K(2)).leftAt -= 1000;
   assert.equal(room.join(K(8), { name: 'P8' }), null);
   assert.ok(!room.players.some(p => p.key === K(2)), 'longest away is replaced');
-  assert.ok(room.lines.length && !room.lines.some(l => l.includes('P0')), 'logs hold no names');
+  assert.ok(room.logs.entries.length && !room.logs.entries.flatMap(e => e.lines).some(l => l.includes('P0')), 'logs hold no names');
 });
 
 test('names', () => {
@@ -489,4 +489,33 @@ test('every language has the same texts and blanks', () => {
   for (const tag of Object.keys(LANGUAGES)) assert.deepEqual(shape(STRINGS[tag]), shape(STRINGS.en), tag);
   for (const c of CHANGES) assert.equal(c.filter(Boolean).length, 1 + Object.keys(LANGUAGES).length, c[1]);
   assert.deepEqual(['zh-TW', 'zh', 'en-US', 'fr'].map(matchLanguage), ['zh-Hant', 'zh-Hant', 'en', null]);
+});
+
+test('debug log: a new entry after a game ends or a player leaves, not after a reload', () => {
+  const X = table(3), { room } = X, count = () => room.logs.entries.length;
+  X.say(0, { t: 'start' });
+  room.offline(K(2));
+  room.join(K(2), { name: 'P2' });
+  assert.equal(count(), 1);
+  const g = room.game, at = g.turn, s = g.seats[at];
+  Object.assign(s, { open: true, rack: S('r1 r2 r3') });
+  X.say(room.players.findIndex(p => p.id === s.id), { t: 'play', table: [s.rack] });
+  for (let i = 0; i < 3 && g.phase !== 'over'; i++) X.tick();
+  assert.equal(g.phase, 'over');
+  assert.match(room.logs.entries[0].lines.at(-1), /play 3 -> /);
+  assert.equal(count(), 1, 'the finished game stays the newest until something happens');
+  X.say(0, { t: 'start' });
+  assert.equal(count(), 2);
+  assert.match(room.logs.entries[1].lines[0], /^0\.0 here: p1, p2, p3; /);
+  X.say(2, { t: 'leave' });
+  room.offline(K(2)); // the connection closes right after
+  assert.match(room.logs.entries[1].lines.at(-1), /p3 left$/);
+  assert.ok(room.paused && !X.jobs.size, 'play waits for them');
+  room.join(K(2), { name: 'P2' });
+  assert.equal(count(), 3);
+  assert.match(room.logs.entries[2].lines[0], /game play/);
+  X.say(0, { t: 'lobby' });
+  X.say(0, { t: 'start' });
+  assert.equal(count(), 4);
+  assert.deepEqual(new Room({ send() {}, save() {}, later: () => () => {} }, structuredClone(room.toJSON())).logs.toJSON(), room.logs.toJSON());
 });

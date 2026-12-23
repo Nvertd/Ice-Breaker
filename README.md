@@ -21,6 +21,7 @@ Durable Object per room deals the tiles and checks every move.
 | `docs/game.js` | Rules, points, and how tiles arrange themselves |
 | `docs/rack.js` | How tiles lie on a player's own rack |
 | `docs/room.js` | The referee: players, turns, timing, matches |
+| `docs/debuglog.js` | Debug mode's log, one entry per game. The same file in every game |
 | `docs/net.js` | Connection to the server |
 | `docs/addressbar.js` | Keeps the address bar shrunk on iPhones |
 | `docs/app.js`, `docs/style.css` | Interface |
