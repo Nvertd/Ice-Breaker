@@ -875,9 +875,9 @@ const TALL = 1.28; // height of a tile for a width of 1
 // stacked. Below the smallest size the table scrolls.
 function fit(T, spots) {
   const phone = innerWidth <= 860;
-  let size = phone ? 43 : 47;
+  let size = phone ? 35 : 47;
   do T.rack.style.setProperty('--tw', --size + 'px');
-  while (size > (phone ? 30 : 32) && T.rack.offsetHeight > (phone ? 3 : 2) * (size * TALL + 10));
+  while (size > (phone ? 28 : 32) && T.rack.offsetHeight > (phone ? 3 : 2) * (size * TALL + 10));
   const rows = Math.min(MOST_ROWS, Math.max(ROWS, ...spots.map(c => Math.floor(c / COLS) + 2)));
   const box = T.board, pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = box.clientWidth - pad, H = box.clientHeight - pad, gap = phone ? 8 : 16;
   const beside = Math.min((W - gap) / COLS, H / rows / TALL), below = Math.min(W / SIDE, (H - gap) / rows / 2 / TALL), stacked = below > beside;

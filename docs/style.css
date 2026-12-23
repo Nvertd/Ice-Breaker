@@ -342,7 +342,7 @@ dialog dt { font-weight: 800; }
   .top { padding: 0 6px; gap: 0; }
   .tool .word { display: none; }
   .tool .icon { display: grid; }
-  .tool, .top .iconbtn { min-width: 40px; display: grid; place-items: center; }
+  .tool, .top .iconbtn { min-width: 40px; min-height: 34px; height: 34px; display: grid; place-items: center; }
   .game { padding: 0 8px max(8px, env(safe-area-inset-bottom)); gap: 7px; }
   .others { gap: 6px; }
   .others.of3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -351,23 +351,39 @@ dialog dt { font-weight: 800; }
   .others .person { padding: 6px 7px; border-radius: 11px; }
   .others .idline { gap: 5px; }
   .others .who2 { gap: 5px; }
-  .others .who2 .avatar { --s: 24px; }
+  .others .who2 .avatar { --s: 22px; }
   .others .name { font-size: .8125rem; }
   .others:not(.of1):not(.of2) .clock { position: absolute; right: 6px; top: -8px; padding: 0 5px; border-radius: 6px; background: var(--turn); color: var(--bg); font-size: .75rem; }
   .others .frozen { padding: 0 4px; font-size: .6875rem; }
   .others .count { min-width: 22px; padding: 1px 4px; font-size: .875rem; }
-  .board { padding: 5px; border-radius: 12px; }
-  .self { padding: 8px; gap: 8px; border-radius: 14px; grid-template-columns: minmax(0, 1fr) auto; }
-  .self .who2 .avatar { --s: 30px; }
-  .self .clock { font-size: 1.5rem; }
+  /* From three others on, the name gets a line of its own above the numbers. */
+  .others:not(.of1):not(.of2) .person { padding: 5px 6px; }
+  .others:not(.of1):not(.of2) .idline { display: grid; grid-template-columns: auto auto minmax(0, 1fr); justify-items: start; gap: 2px 5px; }
+  .others:not(.of1):not(.of2) .who2 { display: contents; }
+  .others:not(.of1):not(.of2) .avatar { grid-row: 1 / 3; }
+  .others:not(.of1):not(.of2) .name { grid-area: 1 / 2 / 2 / 4; max-width: 100%; font-size: .75rem; }
+  .others:not(.of1):not(.of2) .count { grid-area: 2 / 2; font-size: .75rem; }
+  .others:not(.of1):not(.of2) .frozen { grid-area: 2 / 3; }
+  .board { margin: 0 -5px; padding: 3px; border-radius: 12px; }
+  .self { padding: 6px 8px 8px; gap: 6px; border-radius: 14px; grid-template-columns: minmax(0, 1fr) auto; }
+  .self .who2 .avatar { --s: 26px; }
+  .self .clock { font-size: 1.375rem; }
+  .self .count { padding: 2px 6px; font-size: .875rem; }
+  .self .name { font-size: .875rem; }
   .self .frozen { display: none; } /* the status says it */
   .self .idline { grid-area: 1 / 1; }
-  .self .status { grid-area: 1 / 2; text-align: right; max-width: 172px; min-height: 38px; display: grid; align-content: center; }
+  .self .status { grid-area: 1 / 2; text-align: right; max-width: 180px; min-height: 34px; display: grid; align-content: center; }
   .self .tools { grid-area: 3 / 1 / 4 / 3; }
   .self .rack { grid-area: 2 / 1 / 3 / 3; }
+  .tools { gap: 6px; }
+  .tools .btn, .pile { min-height: 36px; border-radius: 9px; font-size: .875rem; }
+  .tools .square { width: 40px; }
+  .tools .square svg { width: 19px; height: 19px; }
+  .sorter .tile b, .pile b { font-size: 1rem; }
+  .pile small { font-size: .8125rem; }
   .tools .pass { flex: 1; }
-  .status b { font-size: .9375rem; }
-  .status small { font-size: .75rem; max-width: 210px; }
+  .status b { font-size: .875rem; }
+  .status small { font-size: .6875rem; max-width: 210px; }
   .result { padding: 22px 16px 12px; }
   .won { gap: 14px; }
   .changes li { grid-template-columns: 76px minmax(0, 1fr); gap: 30px; }
