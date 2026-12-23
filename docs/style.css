@@ -77,7 +77,10 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .credit strong { color: var(--ink); }
 .howto { min-height: 36px; margin: 4px 6px 0 0; padding: 0 14px; font-size: .9375rem; }
 .credit a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
-.build { text-align: center; }
+.build { display: flex; align-items: center; justify-content: center; }
+.logbtn { width: 36px; height: 36px; margin-right: -36px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); } /* the number stays centered */
+.logbtn:hover { color: var(--ink); }
+.logbtn svg { width: 16px; height: 16px; }
 .error { color: var(--error); font-weight: 600; }
 .lobby .homebox { width: min(100%, 520px); }
 .lobby .homebox { gap: 18px; }
@@ -128,11 +131,12 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; color:
 .segment .icon svg, .choice .icon svg { width: 18px; height: 18px; }
 
 .corner { position: absolute; top: 8px; right: 16px; display: flex; }
-.corner.low { top: auto; bottom: 8px; }
-.home:has(> .low) { padding-block: 60px; }
 .changes { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; max-height: min(400px, 100dvh - 220px); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .changes li { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 42px; padding: 13px 8px 13px 0; line-height: 1.3; }
-.changes time { white-space: nowrap; color: var(--muted); text-align: right; font-size: .875rem; line-height: 1.3rem; }
+.changes .when { white-space: nowrap; color: var(--muted); text-align: right; font-size: .875rem; line-height: 1.3rem; }
+.when time, .when small { display: block; }
+.when small { font-size: .75rem; }
+.when time + small { line-height: 1rem; }
 .changes li::before, .changes li::after { content: ''; position: absolute; left: 113px; translate: -50%; background: var(--ink); }
 .changes li::before { top: 0; bottom: 0; width: 2px; }
 .changes li::after { top: calc(13px + .65rem); width: 13px; height: 13px; border-radius: 50%; translate: -50% -50%; }
@@ -406,7 +410,8 @@ dialog dt { font-weight: 800; }
   .result { padding: 22px 16px 12px; }
   .won { gap: 14px; }
   .changes li { grid-template-columns: 76px minmax(0, 1fr); gap: 30px; }
-  .changes time { font-size: .75rem; }
+  .changes .when { font-size: .75rem; }
+  .changes .when small { font-size: .6875rem; }
   .changes li::before, .changes li::after { left: 91px; }
   .segment.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .standings th, .standings td { padding: 3px 0 3px 5px; font-size: .75rem; }

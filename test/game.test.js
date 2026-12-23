@@ -487,7 +487,6 @@ test('every language has the same texts and blanks', () => {
   const shape = x => (typeof x === 'string' ? [...x.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join() : Array.isArray(x) ? x.map(shape) : Object.fromEntries(Object.keys(x).sort().map(k => [k, shape(x[k])])));
   assert.deepEqual(Object.keys(STRINGS), Object.keys(LANGUAGES));
   for (const tag of Object.keys(LANGUAGES)) assert.deepEqual(shape(STRINGS[tag]), shape(STRINGS.en), tag);
-  for (const c of CHANGES) assert.equal(c.filter(Boolean).length, 1 + Object.keys(LANGUAGES).length, c[1]);
   assert.deepEqual(['zh-TW', 'zh', 'en-US', 'fr'].map(matchLanguage), ['zh-Hant', 'zh-Hant', 'en', null]);
 });
 
@@ -518,4 +517,13 @@ test('debug log: a new entry after a game ends or a player leaves, not after a r
   X.say(0, { t: 'start' });
   assert.equal(count(), 4);
   assert.deepEqual(new Room({ send() {}, save() {}, later: () => () => {} }, structuredClone(room.toJSON())).logs.toJSON(), room.logs.toJSON());
+});
+
+test('change log: newest first, and complete in every language', () => {
+  const dates = CHANGES.map(c => c.date);
+  assert.deepEqual(dates, [...new Set(dates)].sort().reverse());
+  for (const x of CHANGES.flatMap(c => c.items)) {
+    for (const tag of Object.keys(STRINGS)) assert.ok(x[tag], x.en + ' ' + tag);
+    assert.match(x.build, /^[0-9a-f]{7}$/, x.en + ': run `npm run stamp`');
+  }
 });
