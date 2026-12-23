@@ -15,9 +15,9 @@ function show() {
   if (tip.matches(':popover-open')) tip.hidePopover(); // shown again, it lies above a dialog opened since
   tip.showPopover();
   const r = node.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = tip;
-  const below = r.bottom + GAP + h + EDGE <= innerHeight;
+  const above = r.top - GAP - h >= EDGE;
   tip.style.left = Math.max(EDGE, Math.min(innerWidth - w - EDGE, r.left + r.width / 2 - w / 2)) + 'px';
-  tip.style.top = (below ? r.bottom + GAP : Math.max(EDGE, r.top - GAP - h)) + 'px';
+  tip.style.top = (above ? r.top - GAP - h : r.bottom + GAP) + 'px';
 }
 function hide() {
   clearTimeout(timer);
