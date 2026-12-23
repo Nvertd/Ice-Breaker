@@ -43,6 +43,13 @@ function scrolls(node, dy) {
   }
   return false;
 }
+// Sliders, and things wider than their box, need sideways swipes.
+function slides(node) {
+  for (let e = node; e && e !== document.body && e !== html; e = e.parentElement) {
+    if (e.matches('input') || (e.scrollWidth - e.clientWidth > 1 && /auto|scroll/.test(getComputedStyle(e).overflowX))) return true;
+  }
+  return false;
+}
 function update() {
   const now = wanted && upright.matches;
   if (now === on) return;
@@ -75,17 +82,42 @@ if (iPhone) {
   upright.addEventListener('change', update);
   addEventListener('resize', measure);
   addEventListener('scroll', settle, { passive: true });
+  let touched = null;
+  // Listened to on the touched element itself too: if a redraw takes that off the page mid-swipe,
+  // nothing else hears the rest of the touch.
+  const follow = e => {
+    if (e.target === touched) return;
+    release();
+    touched = e.target;
+    touched.addEventListener('touchmove', move, { passive: false });
+    for (const type of ['touchend', 'touchcancel']) touched.addEventListener(type, lift, { passive: true });
+  };
+  const release = () => {
+    touched?.removeEventListener('touchmove', move);
+    for (const type of ['touchend', 'touchcancel']) touched?.removeEventListener(type, lift);
+    touched = null;
+  };
+  const lift = e => {
+    down = e.touches.length > 0;
+    if (!down) release();
+    settle();
+  };
+  const move = e => {
+    if (!on || !e.cancelable) return;
+    if (e.touches.length > 1) { if (shrunk()) e.preventDefault(); return; }
+    if (!from) return;
+    const dx = e.touches[0].clientX - from.clientX, dy = e.touches[0].clientY - from.clientY;
+    // Decided once, at the first movement. One that starts sideways can still turn up or down, so
+    // those are stopped as well.
+    if (block === null && (dx || dy)) block = (dy > 0 || shrunk()) && !(Math.abs(dy) >= Math.abs(dx) ? scrolls(e.target, dy) : slides(e.target));
+    if (block) e.preventDefault();
+  };
   addEventListener('touchstart', e => {
     down = true;
     block = null;
     from = e.touches.length === 1 ? e.touches[0] : null;
+    follow(e);
   }, { passive: true });
-  for (const type of ['touchend', 'touchcancel']) addEventListener(type, e => { down = e.touches.length > 0; settle(); }, { passive: true });
-  addEventListener('touchmove', e => {
-    if (!on || !from) return;
-    const dx = e.touches[0].clientX - from.clientX, dy = e.touches[0].clientY - from.clientY;
-    // Decided once, at the first movement: sideways ones belong to sliders.
-    if (block === null && (dx || dy)) block = Math.abs(dy) >= Math.abs(dx) && (dy > 0 || shrunk()) && !scrolls(e.target, dy);
-    if (block && e.cancelable) e.preventDefault();
-  }, { passive: false });
+  for (const type of ['touchend', 'touchcancel']) addEventListener(type, lift, { passive: true });
+  addEventListener('touchmove', move, { passive: false });
 }

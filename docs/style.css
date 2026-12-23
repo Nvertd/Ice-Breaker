@@ -414,6 +414,8 @@ dialog dt { font-weight: 800; }
 .barroom .barstop { display: block; }
 .barroom body { height: calc(100vh + 1600px); }
 .barroom .game { position: fixed; inset: 0 0 auto; height: 100dvh; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+/* A long table scrolls by itself, without passing the swipe on to the page. */
+.barroom .board { overscroll-behavior: contain; }
 /* Safari takes taps near the bottom for itself while its bar is shrunk, and brings the bar back.
    Its 44px is not the whole story: buttons 60 to 96px up still did that on an iPhone (iOS 27).
    Not in Safari's Compact layout, where addressbar.js leaves this out. */
