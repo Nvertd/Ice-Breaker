@@ -85,8 +85,34 @@ function tileEl(id, tag = 'span') {
   return e;
 }
 
+// Full screen, where the browser allows it. iPhones do not, but a page opened from the Home Screen
+// has no browser bars, so there the button helps with that. Opened that way, there is no button.
+const FULL = '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>', UNFULL = '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>';
+const root = document.documentElement, installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const canFill = document.fullscreenEnabled || document.webkitFullscreenEnabled, isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isFull = () => !!(document.fullscreenElement ?? document.webkitFullscreenElement);
+function paintFull(b) {
+  b.replaceChildren(icon(isFull() ? UNFULL : FULL));
+  b.title = b.ariaLabel = t(isFull() ? 'exitFull' : 'fullScreen');
+}
+for (const type of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(type, () => document.querySelectorAll('.fullbtn').forEach(paintFull));
+function fullButton() {
+  if (installed || !(canFill || isApple)) return null;
+  const b = el('button.link.iconbtn.fullbtn', { type: 'button', onclick: () => {
+    if (!canFill) return homeScreenTip();
+    const go = isFull() ? (document.exitFullscreen ?? document.webkitExitFullscreen).call(document) : (root.requestFullscreen ?? root.webkitRequestFullscreen).call(root);
+    go?.catch?.(() => {}); // the browser said no
+  } });
+  paintFull(b);
+  return b;
+}
+// A share sheet opened by a page does not offer "Add to Home Screen", so the tip points to the browser's own.
+function homeScreenTip() {
+  dialog(el('h2', {}, t('homeTitle')), el('p', {}, t('homeTip')), el('p.muted', {}, t('homeMore')), state && el('p.muted', {}, t('homeSeat')),
+    close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
+}
+
 function themeButton() {
-  const root = document.documentElement;
   const b = el('button.link.iconbtn', { type: 'button', onclick: () => {
     if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
     store.set('theme', root.dataset.theme ?? 'dark');
@@ -444,7 +470,7 @@ function home(error) {
     err.textContent = t('err_code');
     err.hidden = false;
   };
-  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, themeButton()), el('.corner.low', {}, el('button.link.iconbtn', { type: 'button', title: t('changeLog'), ariaLabel: t('changeLog'), onclick: changeLog }, icon(HISTORY))), el('div.homebox.split', {},
+  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, fullButton(), themeButton()), el('.corner.low', {}, el('button.link.iconbtn', { type: 'button', title: t('changeLog'), ariaLabel: t('changeLog'), onclick: changeLog }, icon(HISTORY))), el('div.homebox.split', {},
     el('.brand', {}, el('.fan', { ariaHidden: 'true' }, [6, 200, 19].map(id => tileEl(id))), el('h1', {}, t('title')), credit(), el('p', {}, t('tagline'))),
     el('.setup', {}, profileFields(draft), err,
     el('.actions', {},
@@ -595,7 +621,7 @@ function lobby() {
   const exit = el('button.link.iconbtn', { type: 'button', title: t('leave'), ariaLabel: t('leave'), onclick: leave }, icon(EXIT));
   screen(el('.home.lobby', {}, el('.corner.left', {}, exit), el('.corner', {}, debugTools(),
     el('button.btn.howto', { type: 'button', onclick: howTo }, t('howTo')),
-    el('button.link.iconbtn', { type: 'button', title: t('connInfo'), ariaLabel: t('connInfo'), onclick: connInfo }, icon(SIGNAL)), themeButton()), el('div.homebox', {},
+    el('button.link.iconbtn', { type: 'button', title: t('connInfo'), ariaLabel: t('connInfo'), onclick: connInfo }, icon(SIGNAL)), fullButton(), themeButton()), el('div.homebox', {},
     el('.share', {},
       el('button.qrbtn', { type: 'button', title: t('copyLink'), ariaLabel: t('copyLink'), onclick: copyLink }, qr(), el('small.muted', {}, t('clickCopy'))),
       el('.coderow', {}, el('h1', {}, code), el('button.iconbtn', { type: 'button', title: t('copyCode'), ariaLabel: t('copyCode'), onclick: copyCode }, icon(COPY)))),
@@ -641,7 +667,7 @@ function buildTable(g) {
   T.grid = el('.grid', {}, T.halves);
   T.board.append(T.grid);
   const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
-  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), themeButton()),
+  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), fullButton(), themeButton()),
     el('.others.of' + others.length, {}, others.map(P => P.root)), T.board, self);
   T.view.addEventListener('pointerdown', grab);
   T.view.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); }); // press and hold is ours

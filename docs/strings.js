@@ -3,6 +3,9 @@ export const STRINGS = {
   en: {
     sep: ', ', title: 'Ice Breaker', tagline: 'Lay runs and groups, rearrange the table, and empty your rack first.',
     madeBy: 'Inspired by Rummikub, invented by Ephraim Hertzano.\nmade by {maker} with {claude}',
+    fullScreen: 'Full screen', exitFull: 'Leave full screen', homeTitle: 'Full screen on iPhone',
+    homeTip: 'Tap your browser\u2019s Share button, then \u201cAdd to Home Screen\u201d. Open the game from there.', homeMore: 'In Safari, Share may be behind the \u2022\u2022\u2022 button.',
+    homeSeat: 'Do this between games. Your seat and name stay in this browser.',
     toLight: 'Switch to light mode', toDark: 'Switch to dark mode', allGames: 'All games', yourName: 'Your name', namePlaceholder: 'Name',
     nameRule: 'English letters and numbers, up to {n}', randomName: 'Random name', changePicture: 'Change picture', removePicture: 'Remove picture',
     createRoom: 'Create a room', roomCode: 'Room code', join: 'Join', joinRoom: 'Join room {code}', backTo: 'Back to room {code}', howTo: 'How to play', changeLog: 'Change log',
