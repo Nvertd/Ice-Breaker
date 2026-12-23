@@ -333,6 +333,7 @@ dialog::backdrop { background: #232b4273; }
 dialog form, dialog > div { display: grid; gap: 20px; }
 dialog dl { display: grid; gap: 14px; }
 dialog dt { font-weight: 800; }
+.tooltip { position: fixed; inset: auto; margin: 0; border: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: var(--solid); color: var(--on-solid); font-size: .875rem; font-weight: 600; line-height: 1.35; pointer-events: none; }
 .toast { white-space: pre-line; position: fixed; left: 50%; top: 14px; transform: translate(-50%, calc(-100% - 24px)); visibility: hidden; width: max-content; text-align: center; background: var(--solid); color: var(--on-solid); font-weight: 600; padding: 10px 18px; border-radius: 10px; transition: transform .18s var(--ease), visibility .18s; /* leaves quickly, so the next can follow */ z-index: 20; max-width: calc(100vw - 32px); }
 .toast.show { transform: translate(-50%, 0); visibility: visible; transition-duration: .3s; }
 

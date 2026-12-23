@@ -6,6 +6,7 @@ import { sortedCells, putOnRack, ownCells, strips } from './rack.js';
 import { t, fill, LANGUAGES, language, setLanguage } from './strings.js';
 import { entryName, logFile, githubLink } from './debuglog.js';
 import { CHANGES } from './changes.js';
+import './tooltip.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
 import { cleanName, NAME_MAX, CLOCKS, readTime, LENGTHS } from './room.js';
