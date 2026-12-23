@@ -21,13 +21,15 @@ const probe = unit => {
   return d;
 };
 let small, large;
-const shrunk = () => innerHeight - (large.offsetHeight - small.offsetHeight > 20 ? small.offsetHeight : low) > 45;
+// How much the bar takes when it shows: 40px in Safari's Compact layout, 90 or more elsewhere.
+const range = () => large.offsetHeight - small.offsetHeight;
+const shrunk = () => innerHeight - (range() > 20 ? small.offsetHeight : low) > 25;
 
 function measure() {
   if (innerWidth !== wide) { wide = innerWidth; low = innerHeight; } // the phone was turned
   else if (!typing()) low = Math.min(low, innerHeight);
-  // Safari takes taps near the bottom edge for itself while its bar is shrunk.
-  html.classList.toggle('barstrip', on && safari && shrunk());
+  // Safari takes taps near the bottom edge for itself while its bar is shrunk, except in Compact.
+  html.classList.toggle('barstrip', on && safari && range() > 45 && shrunk());
 }
 function settle() {
   clearTimeout(timer);
