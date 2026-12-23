@@ -414,10 +414,12 @@ dialog dt { font-weight: 800; }
 .barroom .barstop { display: block; }
 .barroom body { height: calc(100vh + 1600px); }
 .barroom .game { position: fixed; inset: 0 0 auto; height: 100dvh; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
-/* Safari ignores taps in the lowest 44px while its bar is shrunk. */
-.barstrip .game { padding-bottom: 52px; }
-.barstrip dialog { max-height: calc(100dvh - 104px); }
-.barstrip .veil { padding-bottom: 52px; }
+/* Safari takes taps near the bottom for itself while its bar is shrunk, and brings the bar back.
+   Its 44px is not the whole story: buttons 60 to 96px up still did that on an iPhone (iOS 27). */
+.barstrip { --strip: 96px; }
+.barstrip .game { padding-bottom: var(--strip); }
+.barstrip dialog { max-height: calc(100dvh - 2 * var(--strip)); }
+.barstrip .veil { padding-bottom: var(--strip); }
 /* Asks for the swipe that shrinks the bar. */
 .swipetip { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: fade .3s; transition: opacity .15s; user-select: none; -webkit-user-select: none; }
 .swipetip.gone { opacity: 0; }
