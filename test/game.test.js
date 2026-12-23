@@ -103,7 +103,7 @@ test('time running out', () => {
 });
 
 // A row of the grid as text: grid('r1 r2 r3 . b7') puts those tiles in the first cells of the first row.
-const grid = (...rows) => G.fromCells(new Map(rows.flatMap((text, r) => text.split(' ').map((x, c) => [r * G.COLS + c, x]).filter(([, x]) => x !== '.').map(([c, x]) => [c, S(x)[0]]))));
+const grid = (...rows) => G.fromCells(new Map(rows.flatMap((text, r) => text.split(' ').map((x, c) => [r * G.SIDE + c, x]).filter(([, x]) => x !== '.').map(([c, x]) => [c, S(x)[0]]))));
 const picture = ({ table, spots }) => [...G.toCells(table, spots)].sort((a, b) => a[0] - b[0]).map(([c, id]) => c + ':' + id).join(' ');
 test('moving tiles on the grid', () => {
   const is = (from, ids, to, want, sets) => {
@@ -112,16 +112,16 @@ test('moving tiles on the grid', () => {
     if (sets) assert.equal(got.table.length, sets);
   };
   const t = grid('r1 r2 r3 . b7 b8 b9');
-  is(t, 'r4', { cell: 28 }, grid('r1 r2 r3 . b7 b8 b9', 'r4'));
+  is(t, 'r4', { cell: 14 }, grid('r1 r2 r3 . b7 b8 b9', 'r4'));
   is(t, 'r4', { cell: 3 }, grid('r1 r2 r3 r4 . b7 b8 b9'), 2);
   is(t, 'g9', { cell: 3 }, grid('r1 r2 r3 . g9 . b7 b8 b9'), 3);
   is(grid('. r1 r2 r3 . b7 b8 b9'), 'g4 g5 g6', { cell: 8 }, grid('r1 r2 r3 . b7 b8 b9 . g4 g5 g6'));
   is(grid('. . . . . . . . . . . r1 r2 r3'), 'g9', { cell: 10 }, grid('. . . . . . . . . g9 . r1 r2 r3'));
   is(grid('r1 r2 r3 . . b4 g4 m4'), 'r4', { cell: 4 }, grid('r1 r2 r3 . r4 b4 g4 m4'), 2);
   is(grid('r1 r2 r3 . b7 b8 b9'), 'r4', { set: 0 }, grid('r1 r2 r3 r4 . b7 b8 b9'), 2);
-  is(t, 'b7 b8 b9', { cell: 30 }, grid('r1 r2 r3', '. . b7 b8 b9'));
+  is(t, 'b7 b8 b9', { cell: 16 }, grid('r1 r2 r3', '. . b7 b8 b9'));
   is(grid('. r2 r3 r4'), 'r1', { cell: 4 }, grid('. r1 r2 r3 r4'));
-  is(grid('r5 r6 r7'), 'J', { cell: 28 }, grid('r5 r6 r7', 'J'));
+  is(grid('r5 r6 r7'), 'J', { cell: 14 }, grid('r5 r6 r7', 'J'));
   assert.deepEqual(G.moveTiles(grid('. r5 r6'), S('J'), { cell: 0 }).table, [S('J r5 r6')], 'a joker stays at the end it was put');
   is(grid('. . r5 r6 r7'), 'r4', { set: 0 }, grid('. r4 r5 r6 r7'));
   is(t, 'r2', null, grid('r1 . r3 . b7 b8 b9'), 3);
@@ -132,7 +132,7 @@ test('moving tiles on the grid', () => {
     while (tiles.length > 3) table.push(tiles.splice(0, 1 + rnd(5)));
     const from = { table, spots: G.layout([], [], table) }, all = table.flat(), ids = all.filter(() => rnd(12) === 0).slice(0, 14);
     assert.ok(G.fits(table, from.spots));
-    const to = [null, { cell: rnd(28 * 7) }, { set: rnd(table.length) }][rnd(3)], out = G.moveTiles(from, ids, to);
+    const to = [null, { cell: rnd(14 * 9) }, { set: rnd(table.length) }][rnd(3)], out = G.moveTiles(from, ids, to);
     assert.ok(G.fits(out.table, out.spots));
     assert.deepEqual(out.table.flat().sort((a, b) => a - b), all.filter(x => to || !ids.includes(x)).sort((a, b) => a - b));
   }
@@ -200,23 +200,35 @@ test('sorting a rack sets complete sets apart', () => {
   }
 });
 
-test('the second half opens when the first is nearly full, and not before', () => {
-  let opened = 0;
+test('the table adds a row at a time as it fills', () => {
+  let grown = 0;
   for (let n = 0; n < 40; n++) {
-    const g = G.newGame(['a', 'b', 'c', 'd'], 0), open = () => G.bothHalves(G.toCells(g.table, g.spots));
-    assert.equal(open(), false);
-    for (let turn = 0, was = false; turn < 80 && g.phase !== 'over'; turn++) {
+    const g = G.newGame(['a', 'b', 'c', 'd'], 0), rows = () => G.rowsFor(G.toCells(g.table, g.spots));
+    assert.equal(rows(), 7);
+    for (let turn = 0, was = 7; turn < 80 && g.phase !== 'over'; turn++) {
       const seat = g.seats[g.turn], { move } = think(g, { ...PRESETS[3], pace: 3 }, newMind());
       if (move.t === 'draw') G.draw(g, seat.id); else assert.ok(G.play(g, seat.id, move.table));
-      const now = open(), part = (g.table.flat().length + g.table.length) / 98;
-      if (part >= .72) assert.ok(now);
-      if (now && !was) { opened++; assert.ok(part > .5, 'too early: ' + part); }
-      if (!now) assert.ok(g.spots.every(c => c % 28 < 14 && c < 196));
+      const now = rows(), part = (g.table.flat().length + g.table.length) / 14;
+      assert.ok(part / now <= .75 && G.fits(g.table, g.spots));
+      if (now > was) { grown++; assert.ok(now - was < 3 && part / was > .5, `${was} to ${now} at ${part}`); }
       was = now;
       if (g.phase === 'shown') G.nextTurn(g);
     }
   }
-  assert.ok(opened > 10);
+  assert.ok(grown > 10);
+});
+test('places where tiles go with others', () => {
+  const t = grid('r4 r5 r6 . . b8', '. . b7 g7 m7'), at = ids => G.placesFor(t, S(ids)).map(p => [p.set, p.cell]);
+  assert.deepEqual(at('r3'), [[0, null]]);
+  assert.deepEqual(at('r7'), [[0, 3], [2, 15], [2, 19]]);
+  assert.deepEqual(at('r7 r8'), [[0, 3]]);
+  assert.deepEqual(at('b9'), [[1, 6]]);
+  assert.deepEqual(at('m1'), []);
+  assert.deepEqual(at('r6'), [], 'its own set does not pull it back');
+});
+test('a game saved with two grids goes on with one', () => {
+  const g = G.oneGrid({ table: [S('r1 r2 r3'), S('b1 b2 b3')], spots: [28, 15], draftSpots: null });
+  assert.deepEqual([g.spots, g.cols, G.oneGrid(g).spots], [[14, 99], 14, [14, 99]]);
 });
 test('tiles on the own rack', () => {
   const at = o => new Map(Object.entries(o).map(([id, c]) => [Number(id), c])), is = (m, o) => assert.deepEqual([...m].sort((a, b) => a[0] - b[0]), [...at(o)]);

@@ -217,10 +217,10 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .board { min-height: 0; overflow: hidden auto; padding: 10px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 55%, var(--bg)); display: grid; place-content: safe center; }
 .grid { position: relative; }
 .grid > * { position: absolute; }
-/* The two halves, with a faint line around every cell. */
-.half { --l: color-mix(in srgb, var(--line) 38%, transparent); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--l); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--tw) - 1px), var(--l) 0 var(--tw)), repeating-linear-gradient(transparent 0 calc(var(--th) - 1px), var(--l) 0 var(--th)); transition: box-shadow .2s; }
+/* The grid, with a faint line around every cell. */
+.lines { --l: color-mix(in srgb, var(--line) 38%, transparent); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--l); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--tw) - 1px), var(--l) 0 var(--tw)), repeating-linear-gradient(transparent 0 calc(var(--th) - 1px), var(--l) 0 var(--th)); transition: box-shadow .2s; }
 .grid.pick { outline: none; }
-.grid.pick .half { box-shadow: inset 0 0 0 1.5px var(--pick); }
+.grid.pick .lines { box-shadow: inset 0 0 0 1.5px var(--pick); }
 .set { border-radius: calc(var(--tw) * .17); background: var(--line); }
 .set.open { background: var(--error); }
 .grid .tile { background-clip: content-box; padding: 1.5px; box-shadow: none; }
@@ -393,7 +393,7 @@ dialog dt { font-weight: 800; }
   .tools .pass { flex: 1; }
   .status b { font-size: .875rem; }
   .status small { font-size: .6875rem; max-width: 210px; }
-  /* While the table is one grid there is room to spare. */
+  /* While the table does not need the room. */
   .roomy .self { padding: 9px 8px 10px; gap: 9px; }
   .roomy .self .who2 .avatar { --s: 32px; }
   .roomy .tools .btn, .roomy .pile { min-height: 44px; font-size: 1rem; }

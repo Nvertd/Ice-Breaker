@@ -1,8 +1,9 @@
 // What players see under "Change log", newest first: [date, English, Traditional Chinese]. Small changes made close
 // together share one entry, and the ones nobody would miss are left out.
 export const CHANGES = [
+  ['2026-12-23', 'Tiles snap to matching sets from further away', '牌會從更遠處吸附到相配的牌組'],
   ['2026-12-23', 'Traditional Chinese', '繁體中文'],
-  ['2026-12-23', 'The table starts small and grows as it fills', '牌桌一開始較小，牌多了會變大'],
+  ['2026-12-23', 'The table starts small and adds rows as it fills', '牌桌一開始較小，牌多了會增加列數'],
   ['2026-12-23', 'Place your own tiles freely, with spaces', '自己的牌可以隨意擺放，也能留空格'],
   ['2026-12-23', 'More room on iPhones: swipe up to hide the address bar', 'iPhone 空間更大：向上滑隱藏網址列'],
   ['2026-12-23', 'Full screen button', '全螢幕按鈕'],

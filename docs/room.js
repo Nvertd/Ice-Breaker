@@ -1,5 +1,5 @@
 // The referee: one Room per game code, run by the Cloudflare Durable Object.
-import { layout, newGame, draft, play, draw, stepsTo, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
+import { oneGrid, layout, newGame, draft, play, draw, stepsTo, nextTurn, expire, MIN_PLAYERS, MAX_PLAYERS } from './game.js';
 import { PACE, PRESETS, levelOf, validTrait } from './traits.js';
 import { randomName } from './names.js';
 
@@ -42,7 +42,8 @@ export class Room {
     this.later = later ?? ((fn, ms) => { const id = setTimeout(fn, ms); return () => clearTimeout(id); });
     this.players = data?.players ?? []; // key is private to its owner; id is public. Bots have no key and are always online
     this.owner = data?.owner ?? null; // who created the room
-    this.game = data?.game ?? null;
+    const moved = data?.game && !data.game.cols;
+    this.game = oneGrid(data?.game ?? null);
     this.nextId = data?.nextId ?? 1;
     this.nextNo = data?.nextNo ?? 1;
     this.first = data?.first ?? null; // who started the last game
@@ -52,7 +53,7 @@ export class Room {
     this.match = data?.match ?? null; // { of, games: [{ player id: points }] }, or null for single games
     this.traits = data?.traits ?? { ...PRESETS[3], pace: PACE }; // how the bots play
     this.minds = data?.minds ?? {}; // what each bot carries through a game
-    this.plan = data?.plan ?? null; // the rest of a bot's turn: { no, round, ms, steps, move }
+    this.plan = (!moved && data?.plan) || null; // the rest of a bot's turn: { no, round, ms, steps, move }
     this.debug = data?.debug ?? false;
     this.lines = data?.lines ?? [];
     this.began = data?.began ?? Date.now();

@@ -49,7 +49,7 @@ export const rackPoints = rack => rack.reduce((a, id) => a + (isJoker(id) ? JOKE
 export function newGame(ids, start, no = 1) {
   const pool = shuffle(deck(ids.length));
   return {
-    no, round: 1, turn: start, phase: 'play', // play: someone's turn. shown: their move is on screen. over
+    no, cols: SIDE, round: 1, turn: start, phase: 'play', // play: someone's turn. shown: their move is on screen. over
     seats: ids.map(id => ({ id, rack: pool.splice(0, RACK), open: false, got: null })),
     pool, table: [], spots: [], draft: null, draftSpots: null, passes: 0, last: null, winner: null, points: null,
   };
@@ -167,14 +167,14 @@ export function arrange(ids) {
 }
 
 // ---- The grid ----
-// Two halves of 14 columns, side by side on wide screens and stacked on phones, so everyone sees the
-// same table. A cell is row * 28 + column. Tiles that touch in one row of one half belong together.
-export const SIDE = 14, COLS = 28, ROWS = 7, MOST_ROWS = 16;
-const half = cell => Math.floor(cell / SIDE);
+// 14 columns, so that it fits a phone and everyone sees the same table. It starts with a few rows and
+// gets more as it fills up. A cell is row * 14 + column. Tiles that touch in one row belong together.
+export const SIDE = 14, ROWS = 7, MOST_ROWS = 32;
+const rowOf = cell => Math.floor(cell / SIDE);
 export const toCells = (table, spots) => new Map(table.flatMap((s, i) => s.map((id, k) => [spots[i] + k, id])));
 export function fits(table, spots) {
-  if (!Array.isArray(spots) || spots.length !== table.length || !spots.every(c => Number.isInteger(c) && c >= 0 && c < COLS * MOST_ROWS)) return false;
-  return table.every((s, i) => half(spots[i]) === half(spots[i] + s.length - 1)) && toCells(table, spots).size === table.flat().length;
+  if (!Array.isArray(spots) || spots.length !== table.length || !spots.every(c => Number.isInteger(c) && c >= 0 && c < SIDE * MOST_ROWS)) return false;
+  return table.every((s, i) => rowOf(spots[i]) === rowOf(spots[i] + s.length - 1)) && toCells(table, spots).size === table.flat().length;
 }
 // Is this a set just as it lies, from left to right? In a group any order will do.
 export function inOrder(ids) {
@@ -206,7 +206,7 @@ export function fromCells(cells) {
   const table = [], spots = [], order = [...cells.keys()].sort((a, b) => a - b);
   for (let i = 0; i < order.length;) {
     let j = i + 1;
-    while (j < order.length && order[j] === order[j - 1] + 1 && half(order[j]) === half(order[i])) j++;
+    while (j < order.length && order[j] === order[j - 1] + 1 && rowOf(order[j]) === rowOf(order[i])) j++;
     let at = order[i];
     for (const part of cut(order.slice(i, j).map(c => cells.get(c)))) {
       table.push(part);
@@ -217,25 +217,25 @@ export function fromCells(cells) {
   }
   return { table, spots };
 }
-// A game starts with only the first half. The second one opens when the first is about three quarters
-// full, counting the free cell each set needs beside it, or when something no longer fits.
-const FULL = .72;
-export function bothHalves(cells) {
-  let sets = 0;
+// How many rows the table needs: one more whenever it is about three quarters full, counting the free
+// cell each set needs beside it, or when something no longer fits.
+const FULL = .75;
+export function rowsFor(cells) {
+  let used = cells.size, last = 0;
   for (const c of cells.keys()) {
-    if (half(c) % 2 || c >= ROWS * COLS) return true;
-    if (!(c % SIDE) || !cells.has(c - 1)) sets++;
+    last = Math.max(last, rowOf(c) + 1);
+    if (!(c % SIDE) || !cells.has(c - 1)) used++;
   }
-  return cells.size + sets >= FULL * SIDE * ROWS;
+  return Math.min(MOST_ROWS, Math.max(ROWS, last, Math.ceil(used / SIDE / FULL)));
 }
 // Free cells for some tiles, as near as possible to where they are wanted, and clear of other tiles if that is not much further.
 function freeSpot(cells, size, want) {
-  const row = Math.floor(want / COLS), side = half(want) % 2, column = want % SIDE, both = bothHalves(cells);
+  const row = rowOf(want), column = want % SIDE, rows = rowsFor(cells);
   let best = null, least = Infinity;
-  for (let c = 0; c < COLS * MOST_ROWS; c++) {
+  for (let c = 0; c < SIDE * MOST_ROWS; c++) {
     if (c % SIDE + size > SIDE) continue;
-    const r = Math.floor(c / COLS), touch = (c % SIDE && cells.has(c - 1)) || ((c + size) % SIDE && cells.has(c + size));
-    const cost = Math.abs(r - row) * 3 + Math.abs(c % SIDE - column) + (half(c) % 2 === side ? 0 : 9) + (half(c) % 2 && !both ? 50 : 0) + (touch ? 400 : 0) + Math.max(0, r - ROWS + 1) * 90;
+    const r = rowOf(c), touch = (c % SIDE && cells.has(c - 1)) || ((c + size) % SIDE && cells.has(c + size));
+    const cost = Math.abs(r - row) * 3 + Math.abs(c % SIDE - column) + (touch ? 400 : 0) + Math.max(0, r - rows + 1) * 90;
     if (cost >= least) continue;
     let free = true;
     for (let k = 0; k < size && free; k++) free = !cells.has(c + k);
@@ -248,7 +248,7 @@ const lay = (cells, ids, at) => ids.forEach((id, k) => cells.set(at + k, id));
 // Places for the sets of a new table: sets that did not change stay, changed ones stay close, new ones fill up from the top.
 export function layout(table, spots, next) {
   const cells = new Map(), old = new Map([...toCells(table, spots)].map(([c, id]) => [id, c])), out = [];
-  const stays = next.map(s => s.every((id, k) => old.has(id) && old.get(id) === old.get(s[0]) + k) && half(old.get(s[0])) === half(old.get(s.at(-1))));
+  const stays = next.map(s => s.every((id, k) => old.has(id) && old.get(id) === old.get(s[0]) + k) && rowOf(old.get(s[0])) === rowOf(old.get(s.at(-1))));
   next.forEach((s, i) => { if (stays[i]) lay(cells, s, out[i] = old.get(s[0])); });
   next.forEach((s, i) => {
     if (stays[i]) return;
@@ -373,6 +373,17 @@ export function moveTiles({ table, spots }, ids, to) {
   }
   return fromCells(cells);
 }
+// Where tiles in hand would go with a set, or the start of one, as [{ set, cell }]. cell is the place
+// of the first tile, or null when the set ends at the edge of the table and has to move over.
+export function placesFor({ table, spots }, ids) {
+  return table.flatMap((s, set) => {
+    if (s.some(id => ids.includes(id))) return [];
+    const from = spots[set] % SIDE, out = [];
+    if (links([...ids, ...s])) out.push({ set, cell: from < ids.length ? null : spots[set] - ids.length, at: spots[set] - ids.length });
+    if (links([...s, ...ids])) out.push({ set, cell: from + s.length + ids.length > SIDE ? null : spots[set] + s.length, at: spots[set] + s.length });
+    return out.map(p => ({ ...p, row: rowOf(spots[set]), column: p.at - rowOf(spots[set]) * SIDE }));
+  });
+}
 // Do these tiles go together as they lie: a set, or the start of one?
 function links(ids) {
   const real = ids.filter(x => !isJoker(x));
@@ -380,6 +391,13 @@ function links(ids) {
   if (ids.length < 5 && real.every(x => num(x) === num(real[0])) && new Set(real.map(col)).size === real.length) return true;
   const start = num(real[0]) - ids.indexOf(real[0]);
   return start > 0 && start + ids.length <= 14 && ids.every((x, i) => isJoker(x) || (col(x) === col(real[0]) && num(x) === start + i));
+}
+// Games saved when the table was two grids of 14 columns side by side: the second one goes below the first.
+export function oneGrid(g) {
+  if (!g || g.cols === SIDE) return g;
+  const rows = Math.max(ROWS, ...[...g.spots, ...(g.draftSpots ?? [])].map(c => Math.floor(c / 28) + 1));
+  const move = spots => spots?.map(c => (Math.floor(c / 28) + (c % 28 < SIDE ? 0 : rows)) * SIDE + c % SIDE) ?? null;
+  return Object.assign(g, { cols: SIDE, spots: move(g.spots), draftSpots: move(g.draftSpots) });
 }
 // The tiles next to one in a row that go with it: a set, or the start of one. Twins in between are skipped if asked.
 export function chain(row, id, twins = false) {

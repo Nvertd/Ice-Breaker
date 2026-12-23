@@ -1,4 +1,4 @@
-import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, copiesFor, moveTiles, arrange, inOrder, sameSets, chain, toCells, bothHalves, SIDE, COLS, ROWS, MOST_ROWS } from './game.js';
+import { MIN_PLAYERS, MAX_PLAYERS, OPENING, COLORS, isJoker, num, col, readSet, check, rackPoints, copiesFor, moveTiles, arrange, inOrder, sameSets, chain, toCells, rowsFor, placesFor, SIDE, ROWS } from './game.js';
 import { TRAITS, PRESETS, levelOf } from './traits.js';
 import { connect, playersHere, trace, VERSION } from './net.js';
 import { sortRack } from './solver.js';
@@ -688,10 +688,10 @@ function buildTable(g) {
   T.rack = el('.rack', { role: 'group', ariaLabel: t('rack') });
   self.append(T.status, el('.tools', {}, T.sorter, T.undo, T.reset, T.pile, T.done), T.rack);
   T.board = el('.board', { role: 'group', ariaLabel: t('table') });
-  T.halves = [el('.half'), el('.half')];
+  T.lines = el('.lines');
   T.slot = el('.aim.slot', { hidden: true }); // where they would go on the rack
   T.aim = el('.aim', { hidden: true }); // where dragged tiles would land
-  T.grid = el('.grid', {}, T.halves);
+  T.grid = el('.grid', {}, T.lines);
   T.board.append(T.grid);
   const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
   T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), fullButton(), languageButton(), themeButton()),
@@ -864,13 +864,17 @@ function setsIn(ids) {
 }
 // The cell under a point of the page, or null outside the grid. near allows for a small miss.
 function cellAt(x, y, near = 0) {
-  const T = table, { w, h, rows } = T.geo, clamp = (n, most) => Math.min(most, Math.max(0, Math.floor(n)));
-  const [best] = T.halves.slice(0, T.geo.both ? 2 : 1).map((node, side) => {
-    const r = node.getBoundingClientRect();
-    return { side, r, off: Math.max(r.left - x, x - r.right, r.top - y, y - r.bottom, 0) };
-  }).sort((a, b) => a.off - b.off);
-  if (best.off <= near) return clamp((y - best.r.top) / h, rows - 1) * COLS + best.side * SIDE + clamp((x - best.r.left) / w, SIDE - 1);
-  return null;
+  const { w, h, rows } = table.geo, r = table.lines.getBoundingClientRect(), clamp = (n, most) => Math.min(most, Math.max(0, Math.floor(n)));
+  if (Math.max(r.left - x, x - r.right, r.top - y, y - r.bottom) > near) return null;
+  return clamp((y - r.top) / h, rows - 1) * SIDE + clamp((x - r.left) / w, SIDE - 1);
+}
+// Where the tiles in hand would go with others, if that is close: further than to a cell, which takes
+// what lies over it. Measured in cells, from the middle of the first tile.
+const PULL = 1.25;
+function pull(x, y) {
+  const { w, h } = table.geo, r = table.lines.getBoundingClientRect(), column = (x - r.left) / w - .5, row = (y - r.top) / h - .5;
+  const [best] = placesFor(shown(), held.ids).map(p => ({ ...p, off: Math.hypot(p.column - column, p.row - row) })).sort((a, b) => a.off - b.off);
+  return best?.off > PULL || !best ? null : best.cell === null ? { set: best.set } : { cell: best.cell };
 }
 // Where dragged tiles go: first is the middle of the first one, point the one being held.
 // undefined: nowhere.
@@ -879,6 +883,8 @@ function target(firstX, firstY, x, y) {
   if (document.elementFromPoint(x, y)?.closest('.self')) return null;
   if (!canMove()) return undefined;
   if (y < b.top || y > b.bottom) return undefined;
+  const near = pull(firstX, firstY);
+  if (near) return near;
   const { table: sets, spots } = shown(), under = cellAt(x, y);
   const set = under === null ? -1 : sets.findIndex((s, i) => under >= spots[i] && under < spots[i] + s.length);
   // Dropping on a set joins it, unless it is all on the move or only its own tiles come back.
@@ -941,7 +947,7 @@ function drawTiles(T, g, instant) {
   if (T.drawn && !quick) for (const [id, e] of T.tiles) if (e.isConnected) was.set(id, e.getBoundingClientRect());
   for (const [id, r] of T.from ?? []) was.set(id, r);
   T.from = null;
-  T.view.classList.toggle('roomy', !bothHalves(toCells(sets, spots)));
+  T.rows = Math.max(T.rows ?? 0, rowsFor(toCells(sets, spots))); // it never shrinks during a game
   const mine = seat.rack.filter(id => !onTable.has(id)), n = T.across = T.rack.clientWidth < 600 ? 10 : 22;
   if (T.own) {
     T.place = ownCells(T.own, mine, n);
@@ -964,7 +970,7 @@ function drawTiles(T, g, instant) {
     e.classList.toggle('new', onTable.has(id) ? !fixed.has(id) || (g.phase === 'shown' || !T.moved) && !!g.last?.tiles.includes(id) : id === seat.got);
     return e;
   };
-  fit(T, spots);
+  fit(T);
   T.rack.replaceChildren(...T.melds.flatMap(s => strips(new Map(s.map(id => [id, T.place.get(id)])), n)).map(s => putRack(T, el('.meld'), T.place.get(s[0]), s.length)),
     ...T.hand.map(id => putRack(T, tile(id), T.place.get(id))), T.slot);
   const ids = T.mine ? [...T.sel] : [];
@@ -975,7 +981,7 @@ function drawTiles(T, g, instant) {
     return e;
   });
   sets.forEach((s, i) => s.forEach((id, k) => put(T, tile(id), spots[i] + k)));
-  T.grid.replaceChildren(...T.halves, ...T.boxes, T.aim, ...sets.flat().map(id => T.tiles.get(id)));
+  T.grid.replaceChildren(T.lines, ...T.boxes, T.aim, ...sets.flat().map(id => T.tiles.get(id)));
   T.grid.classList.toggle('pick', ids.length > 0);
   if (T.drawn && !quick) {
     const by = T.people[g.last?.by ?? g.turn], pile = T.pile.getBoundingClientRect();
@@ -1010,37 +1016,35 @@ function putRack(T, node, cell, wide = 1) {
 }
 // Puts something on the grid, some cells wide.
 function put(T, node, cell, wide = 1) {
-  const { w, h, gap, stacked } = T.geo, row = Math.floor(cell / COLS), side = Math.floor(cell / SIDE) % 2, column = cell % SIDE;
-  node.style.left = (stacked ? column : cell % COLS) * w + (stacked ? 0 : side * gap) + 'px';
-  node.style.top = (stacked ? row + side * T.geo.rows : row) * h + (stacked ? side * gap : 0) + 'px';
+  const { w, h } = T.geo;
+  node.style.left = cell % SIDE * w + 'px';
+  node.style.top = Math.floor(cell / SIDE) * h + 'px';
   node.style.width = wide * w + 'px';
   node.style.height = h + 'px';
 }
 const TALL = 1.28; // height of a tile for a width of 1
-// The largest tiles that fit without scrolling, with the halves of the grid side by side or
-// stacked. Below the smallest size the table scrolls. With one half there is room for a larger rack.
-function fit(T, spots) {
-  const phone = innerWidth <= 860, both = !T.view.classList.contains('roomy'), across = T.across, width = T.rack.clientWidth;
-  const size = Math.floor(Math.min(phone ? (both ? 28 : 34) : both ? 46 : 50, (width + GAP) / across - GAP)), tall = Math.round(size * TALL) + 10;
-  const rackRows = Math.max(T.own ? Math.ceil((T.place.size + 2) / across) : 1, ...[...T.place.values()].map(c => Math.floor(c / across) + 1));
-  T.rackGeo = { size, tall, rows: rackRows, left: (width - across * (size + GAP) + GAP) / 2 };
-  T.rack.style.setProperty('--tw', size + 'px');
-  T.rack.style.height = rackRows * tall + 'px';
-  const rows = Math.min(MOST_ROWS, Math.max(ROWS, ...spots.map(c => Math.floor(c / COLS) + 2)));
-  const box = T.board, pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = box.clientWidth - pad, H = box.clientHeight - pad, gap = phone ? 8 : 16;
-  const beside = Math.min((W - gap) / COLS, H / rows / TALL), below = Math.min(W / SIDE, (H - gap) / rows / 2 / TALL), stacked = both && below > beside;
-  const best = both ? Math.max(beside, below) : Math.min(W / SIDE, H / rows / TALL);
-  const w = Math.floor(Math.min(both ? 54 : 60, Math.max(best, Math.min(20, W / SIDE)))), h = Math.floor(w * TALL);
-  T.geo = { w, h, rows, gap, stacked, both };
+// The largest tiles that fit without scrolling. Below the smallest size the table scrolls. The own
+// rack and buttons are larger too, until the table needs their room.
+function fit(T) {
+  const phone = innerWidth <= 860, { across, rows } = T, box = T.board;
+  for (const roomy of phone ? [true, false] : [rows <= ROWS]) {
+    T.view.classList.toggle('roomy', roomy);
+    const width = T.rack.clientWidth, size = Math.floor(Math.min(phone ? (roomy ? 34 : 28) : roomy ? 50 : 46, (width + GAP) / across - GAP)), tall = Math.round(size * TALL) + 10;
+    const rackRows = Math.max(T.own ? Math.ceil((T.place.size + 2) / across) : 1, ...[...T.place.values()].map(c => Math.floor(c / across) + 1));
+    T.rackGeo = { size, tall, rows: rackRows, left: (width - across * (size + GAP) + GAP) / 2 };
+    T.rack.style.setProperty('--tw', size + 'px');
+    T.rack.style.height = rackRows * tall + 'px';
+    const pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = (box.clientWidth - pad) / SIDE, H = (box.clientHeight - pad) / rows / TALL;
+    const w = Math.floor(Math.min(60, W, Math.max(H, 20)));
+    T.geo = { w, h: Math.floor(w * TALL), rows };
+    if (w >= Math.floor(W)) break;
+  }
+  const { w, h } = T.geo;
   T.grid.style.setProperty('--tw', w + 'px');
   T.grid.style.setProperty('--th', h + 'px');
-  T.grid.style.width = (stacked || !both ? SIDE * w : COLS * w + gap) + 'px';
-  T.grid.style.height = (stacked ? 2 * rows * h + gap : rows * h) + 'px';
-  T.halves[1].hidden = !both;
-  T.halves.forEach((node, side) => {
-    put(T, node, side * SIDE, SIDE);
-    node.style.height = rows * h + 'px';
-  });
+  put(T, T.lines, 0, SIDE);
+  T.grid.style.width = SIDE * w + 'px';
+  T.grid.style.height = T.lines.style.height = rows * h + 'px';
 }
 
 function drawClock(T) {
