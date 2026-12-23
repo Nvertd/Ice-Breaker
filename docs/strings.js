@@ -56,7 +56,7 @@ export const STRINGS = {
       ['Sets', 'A run is three or more tiles of one color in a row. A group is three or four tiles of one number in different colors.'],
       ['Break the ice', 'Your first move must be worth at least 30 points, using only your own tiles. A tile is worth its number.'],
       ['Your turn', 'After that, lay at least one tile per turn. You may take sets apart and rearrange the whole table, as long as every set is complete when you finish. If you can\u2019t or don\u2019t want to, draw a tile.'],
-      ['Moving tiles', 'Drag tiles to any place on the table, or tap them and then tap where they go. Tiles that touch make a set. Shift-click a tile, or press and hold it, to take everything next to it that belongs with it.'],
+      ['Moving tiles', 'Drag tiles to any place on the table, or tap them and then tap where they go. Tiles that touch make a set. Shift-click a tile, or press and hold it, to take everything next to it that belongs with it. You can drag tiles around your rack at any time, also while others play.'],
       ['Jokers', 'The snowflake stands for any tile. It can be moved once you have broken the ice, but it stays on the table.'],
       ['Time', 'When time runs out, a finished move counts. Otherwise your tiles come back and you draw one.'],
       ['Points', 'Everyone else loses what is left on their rack, 30 for a joker, and the winner gets the total. When the pile is empty and nobody can play, the lowest rack wins.'],

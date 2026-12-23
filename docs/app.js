@@ -614,7 +614,7 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const act = msg => net?.send({ no: state.game.no, step: state.step, ...msg });
 
 function buildTable(g) {
-  const T = { no: g.no, step: null, people: [], tiles: new Map(), boxes: [], sel: new Set(), draft: null, past: [], busy: false, sort: store.get('sort') === 'group' ? 'group' : 'run' };
+  const T = { no: g.no, step: null, people: [], tiles: new Map(), boxes: [], sel: new Set(), order: null, draft: null, past: [], busy: false, sort: store.get('sort') === 'group' ? 'group' : 'run' };
   const mineAt = g.seats.findIndex(s => s.id === state.you), n = g.seats.length;
   T.me = mineAt;
   g.seats.forEach((s, i) => {
@@ -628,7 +628,7 @@ function buildTable(g) {
   const self = T.people[mineAt].root, small = (path, label, onclick) => el('button.btn.square', { type: 'button', title: label, ariaLabel: label, onclick }, icon(path));
   T.status = el('.status', { role: 'status' });
   T.pile = el('button.pile', { type: 'button', onclick: () => finishTurn({ t: 'draw' }) });
-  T.sorter = el('button.btn.square.sorter', { type: 'button', onclick: () => { T.sort = T.sort === 'run' ? 'group' : 'run'; store.set('sort', T.sort); drawTiles(T, state.game); } });
+  T.sorter = el('button.btn.square.sorter', { type: 'button', onclick: () => { T.sort = T.sort === 'run' ? 'group' : 'run'; T.order = null; store.set('sort', T.sort); drawTiles(T, state.game); } });
   T.undo = small(UNDO, t('undo'), () => { T.draft = T.past.pop(); T.sel.clear(); shareDraft(); });
   T.reset = small(RESET, t('reset'), () => { T.draft = null; T.past = []; T.sel.clear(); shareDraft(); });
   T.done = el('button.btn.pass', { type: 'button', onclick: () => finishTurn({ t: 'play', ...T.draft }) }, t('done'));
@@ -636,6 +636,7 @@ function buildTable(g) {
   self.append(T.status, el('.tools', {}, T.sorter, T.undo, T.reset, T.pile, T.done), T.rack);
   T.board = el('.board', { role: 'group', ariaLabel: t('table') });
   T.halves = [el('.half'), el('.half')];
+  T.slot = el('.slot', { hidden: true }); // where they would go on the rack
   T.aim = el('.aim', { hidden: true }); // where dragged tiles would land
   T.grid = el('.grid', {}, T.halves);
   T.board.append(T.grid);
@@ -654,6 +655,9 @@ addEventListener('resize', () => { if (table) drawTiles(table, state.game, true)
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && table) { drop(); if (table.sel.size) { table.sel.clear(); drawTiles(table, state.game); } } });
 
 const canMove = () => table?.mine && !table.busy;
+// Between turns the tiles on the own rack can still be picked and put in another order.
+const canArrange = () => !!table && state.game.phase !== 'over';
+const onRack = id => table.hand.includes(id);
 const shown = () => (table.mine && table.draft) || (!table.mine && state.game.draft ? { table: state.game.draft, spots: state.game.draftSpots } : { table: state.game.table, spots: state.game.spots });
 function finishTurn(msg) {
   const T = table;
@@ -689,8 +693,8 @@ function place(ids, to) {
 const HOLD_MS = 380;
 let held = null; // { id, ids, x, y, ghost }
 function grab(e) {
-  if (e.button || held || !canMove() || e.target.closest('.who2, .tools, .top')) return;
-  const id = e.target.closest('.rack .tile, .board .tile')?.tile;
+  if (e.button || held || !canArrange() || e.target.closest('.who2, .tools, .top')) return;
+  const id = e.target.closest(canMove() ? '.rack .tile, .board .tile' : '.rack .tile')?.tile;
   held = { id, on: e.target, x: e.clientX, y: e.clientY, pointer: e.pointerId };
   addEventListener('pointermove', drag);
   addEventListener('pointerup', letGo);
@@ -710,7 +714,7 @@ function takeChain(id) {
     row = Array.from({ length: to - from + 1 }, (_, i) => cells.get(from + i));
   }
   const meld = at < 0 && T.melds.find(s => s.includes(id));
-  T.sel = new Set(meld || chain(at < 0 ? T.hand.slice(T.melds.flat().length) : row, id, at < 0));
+  T.sel = new Set(meld || chain(at >= 0 ? row : T.order ? T.hand : T.hand.slice(T.melds.flat().length), id, at < 0 && !T.order));
   if (held) held.chain = true;
   drawTiles(T, state.game);
 }
@@ -741,11 +745,38 @@ function drag(e) {
   held.to = target(x + w / 2, y + h / 2, e.clientX, e.clientY - lift);
   T.view.querySelectorAll('.over').forEach(n => n.classList.remove('over'));
   T.aim.hidden = true;
+  held.slot = held.to === null && (T.order || held.ids.every(onRack)) ? slotAt(e.clientX, e.clientY - lift) : null;
+  T.slot.hidden = !held.slot;
+  if (held.slot) Object.assign(T.slot.style, held.slot.style);
   if (held.to?.set !== undefined) T.boxes[held.to.set].classList.add('over');
   else if (held.to) {
     T.aim.hidden = false;
     put(T, T.aim, Math.min(held.to.cell, held.to.cell - held.to.cell % SIDE + Math.max(0, SIDE - held.ids.length)), Math.min(held.ids.length, SIDE));
   }
+}
+// Where on the rack dragged tiles would go: { id, after } names the tile beside them.
+function slotAt(x, y) {
+  const T = table, all = [...T.rack.querySelectorAll('.tile')].filter(e => !held.ids.includes(e.tile)).map(e => ({ id: e.tile, r: e.getBoundingClientRect() }));
+  if (!all.length) return null;
+  const off = ({ r }) => Math.abs(r.top + r.height / 2 - y), near = Math.min(...all.map(off)), row = all.filter(a => off(a) < near + a.r.height / 2);
+  const next = row.find(({ r }) => r.left + r.width / 2 > x), { id, r } = next ?? row.at(-1), box = T.rack.getBoundingClientRect();
+  return { id, after: !next, style: { left: (next ? r.left - 3.5 : r.right + .5) - box.left + 'px', top: r.top - box.top + 'px', height: r.height + 'px' } };
+}
+// Puts tiles elsewhere on the rack. From then on it keeps the player's own order, until it is sorted again.
+function arrangeRack(ids, { id, after }) {
+  const T = table, all = [...new Set([...(T.order ?? T.hand), ...T.hand, ...ids])], rest = all.filter(x => !ids.includes(x));
+  rest.splice(rest.indexOf(id) + after, 0, ...ids);
+  if (rest.join() !== all.join()) T.order = rest;
+}
+// A rack in the player's own order: whole sets that lie together, and single tiles between them.
+function ownSets(ids) {
+  const out = [];
+  for (let i = 0; i < ids.length;) {
+    let end = Math.min(ids.length, i + 13);
+    while (end > i + 2 && !inOrder(ids.slice(i, end))) end--;
+    out.push(end > i + 2 ? ids.slice(i, i = end) : ids[i++]);
+  }
+  return out;
 }
 // The cell under a point of the page, or null outside the grid. near allows for a small miss.
 function cellAt(x, y, near = 0) {
@@ -762,6 +793,7 @@ function cellAt(x, y, near = 0) {
 function target(firstX, firstY, x, y) {
   const T = table, b = T.board.getBoundingClientRect();
   if (document.elementFromPoint(x, y)?.closest('.self')) return null;
+  if (!canMove()) return undefined;
   if (y < b.top || y > b.bottom) return undefined;
   const { table: sets, spots } = shown(), under = cellAt(x, y);
   const set = under === null ? -1 : sets.findIndex((s, i) => under >= spots[i] && under < spots[i] + s.length);
@@ -773,12 +805,12 @@ function target(firstX, firstY, x, y) {
 function letGo(e) {
   if (e.pointerId !== held?.pointer) return;
   const h = held;
-  if (!h.ghost) { drop(); return canMove() && !h.chain && tapAt(h.on, e.clientX, e.clientY); }
+  if (!h.ghost) { drop(); return canArrange() && !h.chain && tapAt(h.on, e.clientX, e.clientY); }
   const from = new Map([...h.ghost.children].map(c => [c.tile, c.getBoundingClientRect()]));
   drop();
-  if (!canMove()) return;
   table.from = from;
-  if (h.to === undefined) { table.sel.clear(); return drawTable(); }
+  if (h.slot) arrangeRack(h.ids, h.slot);
+  if (h.to === undefined || !canMove() || (h.slot && h.ids.every(onRack))) { table.sel.clear(); return drawTable(); }
   place(h.ids, h.to);
 }
 function drop() {
@@ -790,12 +822,18 @@ function drop() {
   clearTimeout(h?.wait);
   if (!h?.ghost || !table) return;
   h.ghost.remove();
-  table.aim.hidden = true;
+  table.aim.hidden = table.slot.hidden = true;
   table.view.querySelectorAll('.lifted, .over').forEach(n => n.classList.remove('lifted', 'over'));
 }
 function tapAt(node, x, y) {
   const T = table;
-  if (!canMove() || node.closest('.who2, .tools, .top, .others')) return;
+  if (node.closest('.who2, .tools, .top, .others')) return;
+  if (!canMove()) {
+    const mine = canArrange() && node.closest('.rack .tile')?.tile;
+    if (typeof mine !== 'number') T.sel.clear();
+    else T.sel.has(mine) ? T.sel.delete(mine) : T.sel.add(mine);
+    return drawTiles(T, state.game);
+  }
   const id = node.closest('.tile')?.tile, some = T.sel.size > 0, set = id === undefined ? -1 : shown().table.findIndex(s => s.includes(id));
   if (some && set >= 0 && T.boxes[set].classList.contains('pick')) return place(inHand(), { set });
   if (id !== undefined) T.sel.has(id) ? T.sel.delete(id) : T.sel.add(id);
@@ -817,9 +855,14 @@ function drawTiles(T, g, instant) {
   if (T.drawn && !quick) for (const [id, e] of T.tiles) if (e.isConnected) was.set(id, e.getBoundingClientRect());
   for (const [id, r] of T.from ?? []) was.set(id, r);
   T.from = null;
-  const rack = sortRack(seat.rack.filter(id => !onTable.has(id)), T.sort === 'run', copiesFor(g.seats.length));
-  T.melds = rack.sets;
-  T.hand = [...rack.sets.flat(), ...rack.loose];
+  let row = seat.rack.filter(id => !onTable.has(id)); // sets as lists, and single tiles
+  if (T.order) row = ownSets([...T.order.filter(id => row.includes(id)), ...row.filter(id => !T.order.includes(id))]);
+  else {
+    const { sets, loose } = sortRack(row, T.sort === 'run', copiesFor(g.seats.length));
+    row = [...sets, ...loose];
+  }
+  T.melds = row.filter(Array.isArray);
+  T.hand = row.flat();
   const tile = id => {
     let e = T.tiles.get(id);
     if (!e) T.tiles.set(id, e = tileEl(id, 'button'));
@@ -831,9 +874,9 @@ function drawTiles(T, g, instant) {
     e.classList.toggle('new', onTable.has(id) ? !fixed.has(id) || (g.phase === 'shown' || !T.moved) && !!g.last?.tiles.includes(id) : id === seat.got);
     return e;
   };
-  T.rack.replaceChildren(...rack.sets.map(s => el('.meld', {}, s.map(tile))), ...rack.loose.map(tile));
+  T.rack.replaceChildren(...row.map(x => (Array.isArray(x) ? el('.meld', {}, x.map(tile)) : tile(x))), T.slot);
   fit(T, spots);
-  const ids = [...T.sel];
+  const ids = T.mine ? [...T.sel] : [];
   T.boxes = sets.map((s, i) => {
     const e = el('.set' + (readSet(s) ? '' : '.open'));
     if (ids.length && !ids.some(id => s.includes(id)) && arrange([...s, ...ids]).every(readSet)) e.classList.add('pick');
@@ -875,9 +918,9 @@ const TALL = 1.28; // height of a tile for a width of 1
 // stacked. Below the smallest size the table scrolls.
 function fit(T, spots) {
   const phone = innerWidth <= 860;
-  let size = phone ? 35 : 47;
+  let size = phone ? 29 : 47;
   do T.rack.style.setProperty('--tw', --size + 'px');
-  while (size > (phone ? 28 : 32) && T.rack.offsetHeight > (phone ? 3 : 2) * (size * TALL + 10));
+  while (size > (phone ? 24 : 32) && T.rack.offsetHeight > (phone ? 3 : 2) * (size * TALL + 10));
   const rows = Math.min(MOST_ROWS, Math.max(ROWS, ...spots.map(c => Math.floor(c / COLS) + 2)));
   const box = T.board, pad = parseFloat(getComputedStyle(box).paddingLeft) * 2, W = box.clientWidth - pad, H = box.clientHeight - pad, gap = phone ? 8 : 16;
   const beside = Math.min((W - gap) / COLS, H / rows / TALL), below = Math.min(W / SIDE, (H - gap) / rows / 2 / TALL), stacked = below > beside;
@@ -949,16 +992,20 @@ function drawTable() {
   const T = table, first = T.step === null, over = g.phase === 'over', seat = g.seats[T.me];
   const missing = over ? [] : g.seats.filter(s => !state.players.find(p => p.id === s.id)?.online).map(s => s.id);
   if (T.step !== state.step) {
-    drop();
     T.step = state.step;
-    T.sel.clear();
     T.past = [];
     T.busy = false;
     T.draft = g.phase === 'play' && g.turn === T.me && g.draft ? { table: g.draft, spots: g.draftSpots } : null; // a reload finds the tiles where they were
   }
   T.waiting = missing.length > 0;
   T.mine = !over && !T.waiting && g.phase === 'play' && g.turn === T.me;
-  if (!T.mine) { drop(); T.sel.clear(); }
+  // Tiles in hand stay in hand while the others play, as long as they are on the own rack.
+  const own = new Set(over ? [] : seat.rack), laid = new Set(shown().table.flat()), loose = id => own.has(id) && !laid.has(id);
+  if (first || !T.mine || T.fresh !== state.step) {
+    T.fresh = state.step;
+    T.sel = new Set([...T.sel].filter(loose));
+    if (held && !(held.ids ?? [held.id]).every(loose)) drop();
+  }
   const now = shown().table;
   T.check = check(g.table, seat, now);
   T.moved = !sameSets(now, g.table); // tidying up still leaves the choice to draw

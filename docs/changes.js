@@ -1,6 +1,7 @@
 // What players see under "Change log", newest first: [date, short title]. Small changes made close
 // together share one entry, and the ones nobody would miss are left out.
 export const CHANGES = [
+  ['2026-12-23', 'Arrange your rack by dragging, even between turns'],
   ['2026-12-23', 'More room for the table and names on phones'],
   ['2026-12-23', '30 and 45 second turns, or your own time'],
   ['2026-12-22', 'Matches: best of 3, 5 or 7'],

@@ -256,7 +256,8 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .pile b { font-weight: 800; font-size: 1.125rem; font-variant-numeric: lining-nums tabular-nums; }
 .pile small { font-size: .875rem; }
 .pile:disabled { opacity: .4; cursor: default; transform: none; }
-.rack { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; min-height: calc(var(--tw) * 1.32); }
+.slot { position: absolute; width: 3px; border-radius: 2px; background: var(--pick); pointer-events: none; }
+.rack { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; min-height: calc(var(--tw) * 1.32); }
 
 /* Complete sets, apart from the other tiles. */
 .meld { display: flex; flex-wrap: wrap; gap: 2px; margin-right: 8px; padding: 3px; border-radius: calc(var(--tw) * .17 + 3px); background: var(--line); }
