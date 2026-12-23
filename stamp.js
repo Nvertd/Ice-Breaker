@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const root = new URL('./docs/', import.meta.url);
-const modules = ['game.js', 'traits.js', 'solver.js', 'rack.js', 'debuglog.js', 'tooltip.js', 'net.js', 'addressbar.js', 'strings.js', 'names.js', 'config.js', 'room.js', 'vendor/qrcode.js'];
+const modules = ['game.js', 'traits.js', 'solver.js', 'rack.js', 'debuglog.js', 'tooltip.js', 'logo.js', 'net.js', 'addressbar.js', 'strings.js', 'names.js', 'config.js', 'room.js', 'vendor/qrcode.js'];
 const files = ['app.js', 'style.css', ...modules];
 
 const tagOf = names => {

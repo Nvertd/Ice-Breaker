@@ -5,6 +5,7 @@ export const CHANGES = [
   {
     date: '2026-12-23',
     items: [
+      { build: 'f5e434d', en: 'Home page tiles you can play with', 'zh-Hant': '首頁的牌可以互動' },
       { build: 'ece10ac', en: 'Tiles snap to matching sets from further away', 'zh-Hant': '牌會從更遠處吸附到相配的牌組' },
       { build: 'ece10ac', en: 'The table starts small and adds rows as it fills', 'zh-Hant': '牌桌一開始較小，牌多了會增加列數' },
       { build: 'bc5b2f0', en: 'Traditional Chinese', 'zh-Hant': '繁體中文' },
