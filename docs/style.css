@@ -256,11 +256,12 @@ summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .pile b { font-weight: 800; font-size: 1.125rem; font-variant-numeric: lining-nums tabular-nums; }
 .pile small { font-size: .875rem; }
 .pile:disabled { opacity: .4; cursor: default; transform: none; }
-.slot { position: absolute; width: 3px; border-radius: 2px; background: var(--pick); pointer-events: none; }
-.rack { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; min-height: calc(var(--tw) * 1.32); }
+.slot { pointer-events: none; }
+.rack { position: relative; }
+.rack > * { position: absolute; }
 
 /* Complete sets, apart from the other tiles. */
-.meld { display: flex; flex-wrap: wrap; gap: 2px; margin-right: 8px; padding: 3px; border-radius: calc(var(--tw) * .17 + 3px); background: var(--line); }
+.meld { border-radius: calc(var(--tw) * .17 + 3px); background: var(--line); }
 
 /* ---- Bot traits ---- */
 .advanced summary { min-height: 40px; display: flex; align-items: center; gap: 8px; list-style: none; color: var(--muted); }
@@ -385,6 +386,15 @@ dialog dt { font-weight: 800; }
   .tools .pass { flex: 1; }
   .status b { font-size: .875rem; }
   .status small { font-size: .6875rem; max-width: 210px; }
+  /* While the table is one grid there is room to spare. */
+  .roomy .self { padding: 9px 8px 10px; gap: 9px; }
+  .roomy .self .who2 .avatar { --s: 32px; }
+  .roomy .tools .btn, .roomy .pile { min-height: 44px; font-size: 1rem; }
+  .roomy .tools .square { width: 44px; }
+  .roomy .self .status { min-height: 50px; } /* two lines below the title, so the table never jumps */
+  .roomy .status b { font-size: 1rem; }
+  .roomy .status small { font-size: .75rem; max-width: 130px; }
+  .roomy .others .person { padding-block: 8px; }
   .result { padding: 22px 16px 12px; }
   .won { gap: 14px; }
   .changes li { grid-template-columns: 76px minmax(0, 1fr); gap: 30px; }

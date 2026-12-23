@@ -7,6 +7,7 @@ import { TRAITS, PRESETS, levelOf } from '../docs/traits.js';
 import { FIRST, SECOND, randomName } from '../docs/names.js';
 import { STRINGS } from '../docs/strings.js';
 import { solve, sortRack } from '../docs/solver.js';
+import { sortedCells, putOnRack, ownCells, strips } from '../docs/rack.js';
 import { think, newMind, STYLES } from '../worker/bot.js';
 import { stamped } from '../stamp.js';
 
@@ -189,8 +190,8 @@ test('the solver finds as much as trying everything does', () => {
 
 test('sorting a rack sets complete sets apart', () => {
   const rack = S("r3 r4 r5 r6 b5 g5 m5 b9 J r5'"), faces = r => [...r.sets, r.loose].map(s => s.map(id => (id === J ? 'J' : 'rbgm'[G.col(id)] + G.num(id))).join(' '));
-  assert.deepEqual(faces(sortRack(rack, true, 2)), ['r3 r4 r5 r6', 'r5 b5 g5 m5', 'b9 J'], 'runs first by color');
-  assert.deepEqual(faces(sortRack(rack, false, 2)), ['r5 b5 g5 m5', 'r3 r4 r5 r6', 'b9 J'], 'groups first by number');
+  assert.deepEqual(faces(sortRack(rack, true, 2)), ['r3 r4 r5 r6', 'r5 b5 b9 g5 m5 J'], 'only runs');
+  assert.deepEqual(faces(sortRack(rack, false, 2)), ['r5 b5 g5 m5', 'r3 r4 r5 r6 b9 J'], 'only groups');
   for (let i = 0; i < 200; i++) {
     const some = G.deck(4).sort(() => Math.random() - .5).slice(0, 14 + rnd(10)), { sets, loose } = sortRack(some, i % 2 === 0, 2);
     assert.ok(sets.every(G.inOrder));
@@ -198,6 +199,48 @@ test('sorting a rack sets complete sets apart', () => {
   }
 });
 
+test('the second half opens when the first is nearly full, and not before', () => {
+  let opened = 0;
+  for (let n = 0; n < 40; n++) {
+    const g = G.newGame(['a', 'b', 'c', 'd'], 0), open = () => G.bothHalves(G.toCells(g.table, g.spots));
+    assert.equal(open(), false);
+    for (let turn = 0, was = false; turn < 80 && g.phase !== 'over'; turn++) {
+      const seat = g.seats[g.turn], { move } = think(g, { ...PRESETS[3], pace: 3 }, newMind());
+      if (move.t === 'draw') G.draw(g, seat.id); else assert.ok(G.play(g, seat.id, move.table));
+      const now = open(), part = (g.table.flat().length + g.table.length) / 98;
+      if (part >= .72) assert.ok(now);
+      if (now && !was) { opened++; assert.ok(part > .5, 'too early: ' + part); }
+      if (!now) assert.ok(g.spots.every(c => c % 28 < 14 && c < 196));
+      was = now;
+      if (g.phase === 'shown') G.nextTurn(g);
+    }
+  }
+  assert.ok(opened > 10);
+});
+test('tiles on the own rack', () => {
+  const at = o => new Map(Object.entries(o).map(([id, c]) => [Number(id), c])), is = (m, o) => assert.deepEqual([...m].sort((a, b) => a[0] - b[0]), [...at(o)]);
+  is(sortedCells([[1, 2, 3]], [4, 5], 10), { 1: 2, 2: 3, 3: 4, 4: 6, 5: 7 });
+  is(putOnRack(at({ 1: 0, 2: 1, 3: 2 }), [3], 7, 10), { 1: 0, 2: 1, 3: 7 });
+  is(putOnRack(at({ 1: 0, 2: 1, 3: 5 }), [3], 1, 10), { 1: 0, 2: 2, 3: 1 });
+  is(putOnRack(at({ 1: 7, 2: 8, 3: 9, 4: 12 }), [4], 8, 10), { 1: 6, 2: 8, 3: 9, 4: 7 });
+  is(ownCells({ n: 10, at: at({ 1: 0, 2: 5 }) }, [1, 2, 3], 10), { 1: 0, 2: 5, 3: 6 });
+  is(ownCells({ n: 22, at: at({ 1: 3, 2: 4, 3: 9 }) }, [1, 2, 3], 10), { 1: 1, 2: 2, 3: 4 });
+  assert.deepEqual(strips(at({ 1: 0, 2: 1, 3: 9, 4: 10 }), 10), [[1, 2], [3], [4]]);
+  for (let i = 0; i < 2000; i++) {
+    const n = rnd(2) ? 10 : 22, ids = G.deck(4).sort(() => Math.random() - .5).slice(0, 1 + rnd(30)), { sets, loose } = sortRack(ids, i % 2 === 0, 2);
+    let now = sortedCells(sets, loose, n);
+    const fine = () => { assert.equal(new Set(now.values()).size, ids.length); assert.deepEqual(new Set(now.keys()), new Set(ids)); assert.ok([...now.values()].every(c => c >= 0)); };
+    fine();
+    for (let k = 0; k < 6; k++) {
+      const some = ids.slice(rnd(ids.length)).slice(0, 1 + rnd(12)), cell = rnd(3 * n);
+      now = putOnRack(now, some, cell, n);
+      fine();
+      now = ownCells({ n, at: new Map([...now].slice(rnd(3))) }, ids, rnd(9) ? n : 32 - n);
+      fine();
+      if (Math.max(...now.values()) > 6 * n) break;
+    }
+  }
+});
 test('different sets never end up touching, and no tile is lost', () => {
   for (let n = 0; n < 300; n++) {
     let now = { table: [], spots: [] };

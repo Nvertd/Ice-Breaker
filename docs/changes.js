@@ -1,6 +1,8 @@
 // What players see under "Change log", newest first: [date, short title]. Small changes made close
 // together share one entry, and the ones nobody would miss are left out.
 export const CHANGES = [
+  ['2026-12-23', 'The table starts small and grows as it fills'],
+  ['2026-12-23', 'Place your own tiles freely, with spaces'],
   ['2026-12-23', 'More room on iPhones: swipe up to hide the address bar'],
   ['2026-12-23', 'Full screen button'],
   ['2026-12-23', 'Arrange your rack by dragging, even between turns'],

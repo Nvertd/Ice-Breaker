@@ -217,14 +217,25 @@ export function fromCells(cells) {
   }
   return { table, spots };
 }
+// A game starts with only the first half. The second one opens when the first is about three quarters
+// full, counting the free cell each set needs beside it, or when something no longer fits.
+const FULL = .72;
+export function bothHalves(cells) {
+  let sets = 0;
+  for (const c of cells.keys()) {
+    if (half(c) % 2 || c >= ROWS * COLS) return true;
+    if (!(c % SIDE) || !cells.has(c - 1)) sets++;
+  }
+  return cells.size + sets >= FULL * SIDE * ROWS;
+}
 // Free cells for some tiles, as near as possible to where they are wanted, and clear of other tiles if that is not much further.
 function freeSpot(cells, size, want) {
-  const row = Math.floor(want / COLS), side = half(want) % 2, column = want % SIDE;
+  const row = Math.floor(want / COLS), side = half(want) % 2, column = want % SIDE, both = bothHalves(cells);
   let best = null, least = Infinity;
   for (let c = 0; c < COLS * MOST_ROWS; c++) {
     if (c % SIDE + size > SIDE) continue;
     const r = Math.floor(c / COLS), touch = (c % SIDE && cells.has(c - 1)) || ((c + size) % SIDE && cells.has(c + size));
-    const cost = Math.abs(r - row) * 3 + Math.abs(c % SIDE - column) + (half(c) % 2 === side ? 0 : 9) + (touch ? 60 : 0) + Math.max(0, r - ROWS + 1) * 30;
+    const cost = Math.abs(r - row) * 3 + Math.abs(c % SIDE - column) + (half(c) % 2 === side ? 0 : 9) + (half(c) % 2 && !both ? 50 : 0) + (touch ? 400 : 0) + Math.max(0, r - ROWS + 1) * 90;
     if (cost >= least) continue;
     let free = true;
     for (let k = 0; k < size && free; k++) free = !cells.has(c + k);

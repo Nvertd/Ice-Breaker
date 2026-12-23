@@ -129,18 +129,12 @@ function keepShape(before, after) {
   return [...before.map((_, i) => ids[home.get(i)]).filter(Boolean), ...ids.filter((_, j) => !takes.has(j))];
 }
 
-// Sorts a rack for its player: complete sets apart, then the other tiles in order. By color, runs
-// are looked for first; by number, groups. Jokers stay free, as where they go is the player's choice.
-export function sortRack(rack, byColor, copies) {
-  const a = byColor ? col : num, b = byColor ? num : col;
+// Sorts a rack for its player: complete sets of one kind apart, runs or groups, then the other tiles
+// in order. Jokers stay free, as where they go is the player's choice.
+export function sortRack(rack, runs, copies) {
+  const a = runs ? col : num, b = runs ? num : col;
   const order = (x, y) => isJoker(x) - isJoker(y) || (isJoker(x) ? x - y : a(x) - a(y) || b(x) - b(y) || x - y);
-  let loose = [...rack].sort(order);
-  const sets = [];
-  for (const runs of [byColor, !byColor]) {
-    const found = solve([], loose.filter(id => !isJoker(id)), { copies, runs, groups: !runs })?.sets ?? [];
-    found.forEach(s => s.sort(order));
-    sets.push(...found.sort((x, y) => order(x[0], y[0])));
-    loose = loose.filter(id => !found.some(s => s.includes(id)));
-  }
-  return { sets, loose };
+  const sets = solve([], rack.filter(id => !isJoker(id)), { copies, runs, groups: !runs })?.sets ?? [], used = new Set(sets.flat());
+  sets.forEach(s => s.sort(order));
+  return { sets: sets.sort((x, y) => order(x[0], y[0])), loose: rack.filter(id => !used.has(id)).sort(order) };
 }
