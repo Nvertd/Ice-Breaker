@@ -5,7 +5,8 @@ import * as G from '../docs/game.js';
 import { Room, cleanName, readTime } from '../docs/room.js';
 import { TRAITS, PRESETS, levelOf } from '../docs/traits.js';
 import { FIRST, SECOND, randomName } from '../docs/names.js';
-import { STRINGS } from '../docs/strings.js';
+import { STRINGS, LANGUAGES, matchLanguage } from '../docs/strings.js';
+import { CHANGES } from '../docs/changes.js';
 import { solve, sortRack } from '../docs/solver.js';
 import { sortedCells, putOnRack, ownCells, strips } from '../docs/rack.js';
 import { think, newMind, STYLES } from '../worker/bot.js';
@@ -468,4 +469,12 @@ test('names', () => {
 });
 test('the page carries the current build tag', () => {
   assert.equal(readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8'), stamped(), 'run npm run stamp');
+});
+
+test('every language has the same texts and blanks', () => {
+  const shape = x => (typeof x === 'string' ? [...x.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join() : Array.isArray(x) ? x.map(shape) : Object.fromEntries(Object.keys(x).sort().map(k => [k, shape(x[k])])));
+  assert.deepEqual(Object.keys(STRINGS), Object.keys(LANGUAGES));
+  for (const tag of Object.keys(LANGUAGES)) assert.deepEqual(shape(STRINGS[tag]), shape(STRINGS.en), tag);
+  for (const c of CHANGES) assert.equal(c.filter(Boolean).length, 1 + Object.keys(LANGUAGES).length, c[1]);
+  assert.deepEqual(['zh-TW', 'zh', 'en-US', 'fr'].map(matchLanguage), ['zh-Hant', 'zh-Hant', 'en', null]);
 });

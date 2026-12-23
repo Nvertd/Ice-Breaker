@@ -3,7 +3,7 @@ import { TRAITS, PRESETS, levelOf } from './traits.js';
 import { connect, playersHere, trace, VERSION } from './net.js';
 import { sortRack } from './solver.js';
 import { sortedCells, putOnRack, ownCells, strips } from './rack.js';
-import { t, fill } from './strings.js';
+import { t, fill, LANGUAGES, language, setLanguage } from './strings.js';
 import { CHANGES } from './changes.js';
 import { randomName } from './names.js';
 import { GAMES_URL, REPORT_REPO, LOG_BRANCH } from './config.js';
@@ -109,6 +109,35 @@ function fullButton() {
   paintFull(b);
   return b;
 }
+const GLOBE = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5.5 5.5 5.5 12.5 0 18M12 3c-5.5 5.5-5.5 12.5 0 18"/>';
+// Opens a short list of languages. Choosing one redraws the page in place.
+function languageButton() {
+  const box = el('.language');
+  const close = () => { box.querySelector('.menu')?.remove(); b.ariaExpanded = 'false'; removeEventListener('pointerdown', outside, true); removeEventListener('keydown', escape); };
+  const outside = e => { if (!box.contains(e.target)) close(); };
+  const escape = e => { if (e.key === 'Escape') { close(); b.focus(); } };
+  const b = el('button.link.iconbtn', { type: 'button', title: t('language'), ariaLabel: t('language'), ariaHasPopup: 'true', ariaExpanded: 'false', onclick: () => {
+    if (box.querySelector('.menu')) return close();
+    box.append(el('.menu', {}, Object.entries(LANGUAGES).map(([tag, name]) => el('button', { type: 'button', lang: tag, ariaPressed: String(tag === language()), onclick: () => {
+      close();
+      setLanguage(tag);
+      if (!state) return home();
+      const old = table;
+      old?.stop();
+      table = null;
+      render();
+      if (old && table) { // a move being tried and the player's own arrangement stay
+        for (const k of ['draft', 'past', 'own', 'moved']) table[k] = old[k];
+        drawTable();
+      }
+    } }, name))));
+    b.ariaExpanded = 'true';
+    addEventListener('pointerdown', outside, true);
+    addEventListener('keydown', escape);
+  } }, icon(GLOBE));
+  box.append(b);
+  return box;
+}
 function themeButton() {
   const b = el('button.link.iconbtn', { type: 'button', onclick: () => {
     if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
@@ -197,8 +226,9 @@ function dialog(...kids) {
   return d;
 }
 function changeLog() {
-  const day = date => new Date(date + 'T12:00').toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' });
-  dialog(el('h2', {}, t('changeLog')), el('ol.changes', { tabIndex: 0, ariaLabel: t('changeLog') }, CHANGES.map(([date, title], i) => el('li', {}, el('time', { dateTime: date }, date === CHANGES[i - 1]?.[0] ? '' : day(date)), el('span', {}, title)))),
+  const day = new Intl.DateTimeFormat(language(), { year: 'numeric', month: language() === 'en' ? 'short' : 'numeric', day: 'numeric', timeZone: 'UTC' });
+  const which = Object.keys(LANGUAGES).indexOf(language());
+  dialog(el('h2', {}, t('changeLog')), el('ol.changes', { tabIndex: 0, ariaLabel: t('changeLog') }, CHANGES.map(([date, ...titles], i) => el('li', {}, el('time', { dateTime: date }, date === CHANGES[i - 1]?.[0] ? '' : day.format(new Date(date))), el('span', {}, titles[which])))),
     close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close'))));
 }
 function editProfile() {
@@ -467,7 +497,7 @@ function home(error) {
     err.textContent = t('err_code');
     err.hidden = false;
   };
-  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, fullButton(), themeButton()), el('.corner.low', {}, el('button.link.iconbtn', { type: 'button', title: t('changeLog'), ariaLabel: t('changeLog'), onclick: changeLog }, icon(HISTORY))), el('div.homebox.split', {},
+  screen(el('.home', {}, el('.corner.left', {}, el('a.link.iconbtn', { href: GAMES_URL, title: t('allGames'), ariaLabel: t('allGames') }, icon(HOUSE))), el('.corner', {}, fullButton(), languageButton(), themeButton()), el('.corner.low', {}, el('button.link.iconbtn', { type: 'button', title: t('changeLog'), ariaLabel: t('changeLog'), onclick: changeLog }, icon(HISTORY))), el('div.homebox.split', {},
     el('.brand', {}, el('.fan', { ariaHidden: 'true' }, [6, 200, 19].map(id => tileEl(id))), el('h1', {}, t('title')), credit(), el('p', {}, t('tagline'))),
     el('.setup', {}, profileFields(draft), err,
     el('.actions', {},
@@ -618,7 +648,7 @@ function lobby() {
   const exit = el('button.link.iconbtn', { type: 'button', title: t('leave'), ariaLabel: t('leave'), onclick: leave }, icon(EXIT));
   screen(el('.home.lobby', {}, el('.corner.left', {}, exit), el('.corner', {}, debugTools(),
     el('button.btn.howto', { type: 'button', onclick: howTo }, t('howTo')),
-    el('button.link.iconbtn', { type: 'button', title: t('settings'), ariaLabel: t('settings'), onclick: settings }, icon(GEAR)), fullButton(), themeButton()), el('div.homebox', {},
+    el('button.link.iconbtn', { type: 'button', title: t('settings'), ariaLabel: t('settings'), onclick: settings }, icon(GEAR)), fullButton(), languageButton(), themeButton()), el('div.homebox', {},
     el('.share', {},
       el('button.qrbtn', { type: 'button', title: t('copyLink'), ariaLabel: t('copyLink'), onclick: copyLink }, qr(), el('small.muted', {}, t('clickCopy'))),
       el('.coderow', {}, el('h1', {}, code), el('button.iconbtn', { type: 'button', title: t('copyCode'), ariaLabel: t('copyCode'), onclick: copyCode }, icon(COPY)))),
@@ -664,7 +694,7 @@ function buildTable(g) {
   T.grid = el('.grid', {}, T.halves);
   T.board.append(T.grid);
   const others = T.people.filter(P => !P.mine).sort((a, b) => a.order - b.order);
-  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), fullButton(), themeButton()),
+  T.view = el('.game', {}, el('header.top', {}, T.debug = el('span'), T.match = el('button.link.matchtag', { type: 'button', title: t('match'), onclick: () => dialog(el('h2', {}, T.match.textContent), standings(), close => el('.row', {}, el('button.btn.primary', { onclick: close }, t('close')))) }), tool(BOOK, t('rulesShort'), howTo), tool(GEAR, t('settings'), settings), fullButton(), languageButton(), themeButton()),
     el('.others.of' + others.length, {}, others.map(P => P.root)), T.board, self);
   T.view.addEventListener('pointerdown', grab);
   T.view.addEventListener('contextmenu', e => { if (e.target.closest('.tile')) e.preventDefault(); }); // press and hold is ours
